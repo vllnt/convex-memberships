@@ -4,27 +4,81 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.1] - Unreleased
+## [Unreleased]
 
-### Fixed
+## [0.2.0] - 2026-11-28
+
+0.2.0 has two breaking changes for 0.1.0 users. They are why this release is a minor
+bump: a `^0.1.0` range does not pull it in automatically.
+
+### Breaking
 
 - `add` rejects a `memberRef`, `resourceRef`, `relation`, `memberKind` or `status` over 512
   characters, and `setRelation` a `toRelation` over 512 characters, with
   `ConvexError({ code: "INVALID_ARGUMENT" })`.
 - `add`, `remove` and `setRelation` reject an empty `memberRef`, `resourceRef`, `relation`,
   `memberKind`, `status`, `fromRelation` or `toRelation` with
-  `ConvexError({ code: "INVALID_ARGUMENT" })`. Previously an empty relation or ref was stored as a
-  real edge. Reactive queries still accept empty placeholder values and find nothing.
+  `ConvexError({ code: "INVALID_ARGUMENT" })`. 0.1.0 accepted these and stored the empty value
+  as a real edge. Queries still accept empty strings as placeholders; they find nothing unless
+  an edge stored by 0.1.0 with that empty value remains.
+  **What to do:** never pass `""` to a write (including a `defaultRelation` or
+  `defaultMemberKind` option). An edge stored with an empty `memberRef`, `resourceRef` or
+  `relation` can no longer be removed or moved through `remove` or `setRelation`, so delete
+  such edges while still on 0.1.0 (find them with `documents`).
+- The `by_member`, `by_resource` and `by_member_resource` indexes are gone (see Changed), so
+  pages are ordered differently. `members`, and `documents` filtered by `memberRef` (and no
+  `resourceRef`), are ordered by resource, then relation, then insertion time. `listMembers`
+  without `relation` and `documents` filtered by `resourceRef` are ordered by relation, then
+  insertion time.
+  `isMember` results and the set of rows returned do not change.
+  **What to do:** do not rely on insertion order within those pages, and restart any
+  pagination from `cursor: null` after the upgrade; do not reuse a cursor issued by 0.1.0.
+
+### Added
+
+- The npm tarball now ships `docs/*.md`, `CHANGELOG.md` and `llms.txt`, so the docs for the
+  installed version are at `node_modules/@vllnt/convex-memberships/docs/`. `llms.txt` links the
+  bundled files relatively. `pnpm test:package` (run in CI) fails when a required file is missing
+  from the tarball, a contributor-only file is included, or the packed `/test` helper does not
+  compile in a consumer project.
+- `docs/API.md` lists the package entry points, the `useIsMember` hook, result ordering, and that
+  `setRelation` rejects an empty `fromRelation` or `toRelation`.
+- README: "For coding agents" and "Related packages" sections.
+- Docs follow the shared agent-first layout: the README has When to use, API, Common tasks,
+  Errors and fixes, Limits and gotchas, Compatibility and Links sections; `docs/API.md` has one
+  heading per export; `llms.txt` adds When to use and the Ecosystem block; every public export
+  has a TSDoc summary; `package.json` has a new description and keywords.
+  `pnpm test:package` now runs the docs contract (`scripts/check-documentation.mjs`) on the
+  packed package: it type-checks every README TypeScript example against it and runs the
+  Testing example under Vitest.
+
+### Fixed
+
+- An empty ref, relation, `memberKind` or `status` is no longer stored as a real edge (see
+  Breaking).
 - `@vllnt/convex-memberships/test` now type-checks under `moduleResolution: nodenext` (explicit
   `.js` relative imports, Vite client types referenced).
 - The published tarball no longer includes test files.
+- `register` from `@vllnt/convex-memberships/test` accepts a `convex-test` instance built from any
+  host schema. It was typed to the component's own schema, so the documented `register(t)` failed
+  to type-check when the host schema had tables.
 
 ### Changed
 
+- Drop the prefix-duplicate `by_member`, `by_resource` and `by_member_resource` indexes. Their
+  queries now use the `by_tuple` and `by_resource_relation` prefixes, so each write updates 2
+  indexes instead of 5. The rows returned are unchanged; page order and old cursors are not (see
+  Breaking).
 - Adopt pnpm 10 with a release-age gate; releases are published only from CI with npm trusted
   publishing and provenance. Pin the deepmerge-ts override to 8.0.2.
 - Document the error codes, that role/permission checks and last-owner protection are the host's
   job, and how to use `/test` in a consuming app.
+- Internal: CI and Publish set up pnpm through Corepack instead of a third-party action, CI runs
+  on `main` are never cancelled, the Privacy Guard's `checkout` and `setup-node` actions are
+  pinned to commits like every other action, every push to `main` publishes a canary, Renovate is
+  removed (dependency updates are a manual pass under the 7-day rule), and the React hook tests
+  render with `react-dom/server`, dropping the `@testing-library/react`, `@testing-library/dom`
+  and `jsdom` dev dependencies.
 
 ## [0.1.0] - 2026-09-01
 

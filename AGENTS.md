@@ -8,6 +8,13 @@ override what you may have learned about Convex from training data.
 Convex agent skills for common tasks can be installed by running `npx convex ai-files install`.
 <!-- convex-ai-end -->
 
+`example/convex/_generated/ai/guidelines.md` is generated and git-ignored, so a fresh clone does not
+have it. If it is missing, first add `"aiFiles": { "skills": { "agents": [] } }` to `convex.json` so
+the CLI skips its unpinned `npx --yes skills@latest` step, then run
+`pnpm exec convex ai-files install` at the repository root (network access, no login or deployment),
+delete the `CLAUDE.md` it creates (`pnpm lint` fails while `CLAUDE.md` or `.claude/` exists), undo
+its rewrap of the section above and the `convex.json` edit, and commit none of its output.
+
 # @vllnt/convex-memberships
 
 Auth-agnostic membership and relationship graph (ReBAC tuples), as a Convex component. Follows the
@@ -28,8 +35,11 @@ src/
 │   ├── index.ts           # Memberships client class (consumer-facing API)
 │   └── types.ts           # public TypeScript interfaces
 ├── react/
-│   └── index.tsx          # optional ./react entry — useIsMember, useMembers, useListMembers
+│   ├── index.tsx          # optional ./react entry — useIsMember, useMembers, useListMembers
+│   └── index.test.tsx     # hook tests (server render, no DOM)
 └── component/
+    ├── _generated/         # Convex codegen output (`pnpm codegen`), never edit
+    ├── guards.ts           # requireNonEmpty() write-path argument guard
     ├── mutations.ts        # all mutations
     ├── queries.ts          # all queries
     ├── validators.ts       # shared validators
@@ -69,17 +79,20 @@ sandboxed table is unreachable by the host except through the component's export
 - **Opaque refs throughout.** `memberRef`, `resourceRef`, `relation`, `memberKind`, and `status`
   are arbitrary host strings. The component never inspects, de-references, or validates their shape.
 - **Optional `./react` entry.** Thin hooks (`useIsMember`, `useMembers`, `useListMembers`) wrap
-  `useQuery` over the host's re-exported function refs. `react` is an optional peer dep — a
-  backend-only consumer installs with zero React. No secrets reach the client; only membership
-  metadata derived from the caller's own refs.
+  `useQuery` over a host query that wraps the component and authorizes the caller. Never pass a
+  plain re-export of a component query: the hook's args come from the client, so any client could
+  read any member's or resource's edges. `react` is an optional peer dep — a backend-only
+  consumer installs with zero React.
 
 ## Docs sync
 
 | Changed | Update |
 |---------|--------|
-| API (client methods, args, returns) | `docs/API.md`, README API Reference table, `llms.txt` |
-| Schema / indexes | README Architecture section, `docs/API.md` |
-| `./react` hooks added/changed | README React section, `docs/API.md` React section, `llms.txt` |
+| API (client methods, args, returns) | `docs/API.md`, README API table, `llms.txt` |
+| Error code or `setRelation` reason | README Errors and fixes table, `docs/API.md` Errors section, `llms.txt` |
+| Limits, defaults, ordering | README Limits and gotchas, `docs/API.md`, `llms.txt` |
+| Schema / indexes | `docs/API.md` Storage section, README Limits and gotchas (page order) |
+| `./react` hooks added/changed | README API table, `docs/API.md` React section, `llms.txt` |
 | Version bumped | `CHANGELOG.md`, README badges |
 | `llms.txt` links changed | run `pnpm generate:llms` to check that local link targets exist (`llms.txt` is curated by hand) |
 
@@ -90,6 +103,10 @@ sandboxed table is unreachable by the host except through the component's export
 - Host data via typed generics / host-supplied validator keyed by an opaque ref — never `v.any()` dumps.
 - 100% test coverage is BLOCKING (`vitest.config.mts` thresholds).
 - Runtime deps: only official `@convex-dev/*` + `@vllnt/*`.
+- README, `llms.txt` and `docs/` follow the shared docs contract in
+  `scripts/check-documentation.mjs`, run by `pnpm test:package` on the packed tarball. Every
+  README `ts`/`tsx` example type-checks against the packed package; the Testing example also
+  runs under Vitest.
 
 ## Generated code
 

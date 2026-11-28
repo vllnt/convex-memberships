@@ -1,6 +1,7 @@
-// @vitest-environment jsdom
+// @vitest-environment node
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
 
 vi.mock("convex/react", () => ({
   useQuery: vi.fn(),
@@ -17,6 +18,22 @@ import {
 } from "./index";
 
 const mockUseQuery = vi.mocked(useQuery);
+
+/**
+ * Render `hook` once inside a component and capture what it returned. These
+ * hooks only call the mocked `useQuery`, so one server render runs them fully
+ * and needs no DOM. If a hook ever adds an effect, go back to a DOM render:
+ * a server render never runs effects.
+ */
+function renderHook<T>(hook: () => T): { result: { current: T } } {
+  const result: { current?: T } = {};
+  function Probe(): null {
+    result.current = hook();
+    return null;
+  }
+  renderToString(createElement(Probe));
+  return { result: result as { current: T } };
+}
 
 const isMemberRef = "isMember" as unknown as IsMemberRef;
 const membersRef = "members" as unknown as MembersRef;

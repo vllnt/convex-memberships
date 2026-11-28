@@ -1,7 +1,7 @@
 name: Publish
 
-# Canary: a push to main touching the package (when vars.CANARY_ENABLED is 'true'),
-# or a manual run on main. Stable (@latest): only a pushed vX.Y.Z tag whose commit is
+# Canary (@canary only, never @latest): every push to main, or a manual run on
+# main. Stable (@latest): only a pushed vX.Y.Z tag whose commit is
 # on main and matches package.json and a CHANGELOG.md entry. Both use npm trusted
 # publishing (OIDC) with provenance; this workflow holds no npm token.
 
@@ -9,12 +9,6 @@ on:
   push:
     branches: [main]
     tags: ["v*.*.*"]
-    # Not evaluated for tag pushes.
-    paths:
-      - "src/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/publish.yml"
   workflow_dispatch:
 
 concurrency:
@@ -33,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - run: corepack enable
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -47,7 +41,7 @@ jobs:
   canary:
     name: Publish Canary
     needs: quality
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.CANARY_ENABLED == 'true')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -57,7 +51,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - run: corepack enable
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -65,6 +59,7 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - run: pnpm test:package
       - name: Check package contents
         working-directory: ${{ github.workspace }}
         run: bash scripts/check-package-contents.sh
@@ -99,7 +94,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - run: corepack enable
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -120,6 +115,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - run: pnpm test:package
 
       - name: Check package contents
         working-directory: ${{ github.workspace }}

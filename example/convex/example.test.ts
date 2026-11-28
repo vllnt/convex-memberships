@@ -1,8 +1,10 @@
 import { convexTest } from "convex-test";
+import type { FunctionReturnType } from "convex/server";
 import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { register } from "../../src/test";
+import componentSchema from "../../src/component/schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -101,7 +103,7 @@ describe("memberships — add", () => {
       resourceRef: "org_1",
       paginationOpts: PAGE,
     });
-    expect(docs.page[0].memberKind).toBe("service-account");
+    expect(docs.page[0]?.memberKind).toBe("service-account");
   });
 
   test("add stamps an opaque status and exposes it via documents", async () => {
@@ -116,8 +118,21 @@ describe("memberships — add", () => {
       resourceRef: "org_1",
       paginationOpts: PAGE,
     });
-    expect(docs.page[0].status).toBe("invited");
-    expect(typeof docs.page[0].createdAt).toBe("number");
+    expect(docs.page[0]?.status).toBe("invited");
+    expect(typeof docs.page[0]?.createdAt).toBe("number");
+  });
+
+  test("re-adding without status clears a stored status and keeps the id", async () => {
+    const t = setup();
+    const edge = { memberRef: "user_1", resourceRef: "org_1", relation: "member" };
+    const id = await t.mutation(api.example.add, { ...edge, status: "invited" });
+    expect(await t.mutation(api.example.add, edge)).toBe(id);
+    const docs = await t.query(api.example.documents, {
+      resourceRef: "org_1",
+      paginationOpts: PAGE,
+    });
+    expect(docs.page).toHaveLength(1);
+    expect(docs.page[0]?.status).toBeUndefined();
   });
 });
 
@@ -206,7 +221,7 @@ describe("memberships — setRelation", () => {
       paginationOpts: PAGE,
     });
     expect(list.page).toHaveLength(1);
-    expect(list.page[0].relation).toBe("admin");
+    expect(list.page[0]?.relation).toBe("admin");
   });
 
   test("setRelation where from === to is a no-op ok (no false EXISTS)", async () => {
@@ -228,7 +243,7 @@ describe("memberships — setRelation", () => {
       paginationOpts: PAGE,
     });
     expect(list.page).toHaveLength(1);
-    expect(list.page[0].relation).toBe("member");
+    expect(list.page[0]?.relation).toBe("member");
   });
 
   test("setRelation on a missing edge is rejected (NOT_FOUND)", async () => {
@@ -331,7 +346,8 @@ describe("memberships — listMembers", () => {
     let isDone = false;
     let guard = 0;
     while (!isDone && guard < 10) {
-      const res = await t.query(api.example.listMembers, {
+      type Page = FunctionReturnType<typeof api.example.listMembers>;
+      const res: Page = await t.query(api.example.listMembers, {
         resourceRef: "org_1",
         paginationOpts: { numItems: 2, cursor },
       });
@@ -419,7 +435,8 @@ describe("memberships — members", () => {
     let isDone = false;
     let guard = 0;
     while (!isDone && guard < 10) {
-      const res = await t.query(api.example.members, {
+      type Page = FunctionReturnType<typeof api.example.members>;
+      const res: Page = await t.query(api.example.members, {
         memberRef: "user_1",
         paginationOpts: { numItems: 2, cursor },
       });
@@ -517,7 +534,7 @@ describe("memberships — documents", () => {
       paginationOpts: PAGE,
     });
     expect(docs.page).toHaveLength(1);
-    expect(docs.page[0].memberRef).toBe("user_1");
+    expect(docs.page[0]?.memberRef).toBe("user_1");
   });
 
   test("paginates all edges when unscoped", async () => {
@@ -535,6 +552,20 @@ describe("memberships — documents", () => {
     const docs = await t.query(api.example.documents, { paginationOpts: PAGE });
     expect(docs.page).toHaveLength(2);
     expect(docs.isDone).toBe(true);
+  });
+});
+
+describe("memberships — client defaults (no options)", () => {
+  test("add without relation or kind stores relation 'member' and kind 'user'", async () => {
+    const t = setup();
+    await t.mutation(api.example.add, { memberRef: "user_1", resourceRef: "org_1" });
+    const list = await t.query(api.example.listMembers, {
+      resourceRef: "org_1",
+      paginationOpts: PAGE,
+    });
+    expect(list.page).toEqual([
+      { memberRef: "user_1", memberKind: "user", relation: "member" },
+    ]);
   });
 });
 
@@ -632,7 +663,7 @@ describe("memberships — add re-add with different memberKind patches the row",
       paginationOpts: PAGE,
     });
     expect(list.page).toHaveLength(1);
-    expect(list.page[0].memberKind).toBe("service-account");
+    expect(list.page[0]?.memberKind).toBe("service-account");
   });
 });
 
@@ -695,13 +726,13 @@ describe("memberships — isolation: listMembers and members scoped per resource
       paginationOpts: PAGE,
     });
     expect(org2Members.page).toHaveLength(1);
-    expect(org2Members.page[0].memberRef).toBe("user_2");
+    expect(org2Members.page[0]?.memberRef).toBe("user_2");
     const org1Members = await t.query(api.example.listMembers, {
       resourceRef: "org_1",
       paginationOpts: PAGE,
     });
     expect(org1Members.page).toHaveLength(1);
-    expect(org1Members.page[0].memberRef).toBe("user_1");
+    expect(org1Members.page[0]?.memberRef).toBe("user_1");
   });
 
   test("members(user_2) excludes user_1's resources", async () => {
@@ -721,7 +752,7 @@ describe("memberships — isolation: listMembers and members scoped per resource
       paginationOpts: PAGE,
     });
     expect(user2Resources.page).toHaveLength(1);
-    expect(user2Resources.page[0].resourceRef).toBe("org_2");
+    expect(user2Resources.page[0]?.resourceRef).toBe("org_2");
   });
 });
 
@@ -804,8 +835,8 @@ describe("memberships — documents branching", () => {
       paginationOpts: PAGE,
     });
     expect(docs.page).toHaveLength(1);
-    expect(docs.page[0].resourceRef).toBe("org_1");
-    expect(docs.page[0].memberRef).toBe("user_1");
+    expect(docs.page[0]?.resourceRef).toBe("org_1");
+    expect(docs.page[0]?.memberRef).toBe("user_1");
   });
 
   test("resourceRef-only branch: returns docs scoped to that resource", async () => {
@@ -825,7 +856,7 @@ describe("memberships — documents branching", () => {
       paginationOpts: PAGE,
     });
     expect(docs.page).toHaveLength(1);
-    expect(docs.page[0].resourceRef).toBe("org_1");
+    expect(docs.page[0]?.resourceRef).toBe("org_1");
   });
 
   test("listMembers page shape: has page, isDone, continueCursor fields", async () => {
@@ -867,6 +898,26 @@ describe("memberships — documents branching", () => {
       resourceRef: expect.any(String) as string,
       relation: expect.any(String) as string,
     });
+  });
+});
+
+describe("memberships — index layout", () => {
+  test("no index is a prefix of another (each write updates only the indexes it needs)", () => {
+    const exported = JSON.parse(
+      (componentSchema as unknown as { export(): string }).export(),
+    ) as { tables: Array<{ indexes: Array<{ indexDescriptor: string; fields: string[] }> }> };
+    const indexes = exported.tables.flatMap((table) => table.indexes);
+    expect(indexes.map((index) => index.indexDescriptor).sort()).toEqual([
+      "by_resource_relation",
+      "by_tuple",
+    ]);
+    for (const a of indexes) {
+      for (const b of indexes) {
+        const isPrefix =
+          a !== b && a.fields.every((field, i) => b.fields[i] === field);
+        expect(isPrefix).toBe(false);
+      }
+    }
   });
 });
 
