@@ -360,8 +360,8 @@ exist.
   (1.51.0).
 - React `>=18`, optional peer dependency, needed only for
   `@vllnt/convex-memberships/react`. A backend-only app does not install React.
-- Node.js: `package.json` declares `>=18`, but convex 1.45 to 1.48 require
-  Node.js 20 or later and convex 1.49 to 1.51 require Node.js 22 or later.
+- Node.js `>=20`, the minimum of convex 1.45. convex 1.49 and later need
+  Node.js 22 or later.
 - ES modules only: every entry point is ESM (`"type": "module"`).
 - `@vllnt/convex-memberships/test` is TypeScript source that uses Vite's
   `import.meta.glob`. It needs `convex-test` and `vite` (for the `vite/client`

@@ -4,8 +4,6 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
 ## [0.2.0] - 2026-11-28
 
 0.2.0 has three breaking changes for 0.1.0 users. They are why this release is a minor
@@ -13,11 +11,12 @@ bump: a `^0.1.0` range does not pull it in automatically.
 
 ### Breaking
 
-- `add` rejects a `memberRef`, `resourceRef`, `relation`, `memberKind` or `status` longer than
-  512 UTF-16 code units (JavaScript `string.length`; an emoji counts 2), and `setRelation` such a
-  `toRelation`, with `ConvexError({ code: "INVALID_ARGUMENT" })`. 0.1.0 had no limit. Edges stored
-  before 0.2.0 with a longer value stay readable and can be removed or moved with `setRelation`;
-  calling `add` again with that value throws `INVALID_ARGUMENT` and leaves the edge unchanged.
+- `add` rejects a `memberRef`, `resourceRef`, `relation`, `memberKind` or `status` longer than 512
+  UTF-16 code units (JavaScript `string.length`; an emoji counts 2), and `setRelation` rejects
+  such a `toRelation`, with `ConvexError({ code: "INVALID_ARGUMENT" })`. 0.1.0 had no limit. Edges
+  stored before 0.2.0 with a longer value stay readable and can be removed or moved with
+  `setRelation`; calling `add` again with that value throws `INVALID_ARGUMENT` and leaves the edge
+  unchanged.
   **What to do:** trim or hash long refs before calling `add` or `setRelation`.
 - `add`, `remove` and `setRelation` reject an empty `memberRef`, `resourceRef`, `relation`,
   `memberKind`, `status`, `fromRelation` or `toRelation` with
@@ -41,19 +40,14 @@ bump: a `^0.1.0` range does not pull it in automatically.
 
 - The npm tarball now ships `docs/*.md`, `CHANGELOG.md` and `llms.txt`, so the docs for the
   installed version are at `node_modules/@vllnt/convex-memberships/docs/`. `llms.txt` links the
-  bundled files relatively. `pnpm test:package` (run in CI) fails when a required file is missing
-  from the tarball, a contributor-only file is included, or the packed `/test` helper does not
-  compile in a consumer project.
+  bundled files relatively.
 - `docs/API.md` lists the package entry points, the `useIsMember` hook, result ordering, and that
   `setRelation` rejects an empty `fromRelation` or `toRelation`.
 - README: "For coding agents" and "Related packages" sections.
 - Docs follow the shared agent-first layout: the README has When to use, API, Common tasks,
   Errors and fixes, Limits and gotchas, Compatibility and Links sections; `docs/API.md` has one
   heading per export; `llms.txt` adds When to use and the Ecosystem block; every public export
-  has a TSDoc summary; `package.json` has a new description and keywords.
-  `pnpm test:package` now runs the docs contract (`scripts/check-documentation.mjs`) on the
-  packed package: it type-checks every README TypeScript example against it and runs the
-  Testing example under Vitest.
+  has a TSDoc summary; `package.json` has a new description, keywords and homepage.
 
 ### Fixed
 
@@ -72,16 +66,21 @@ bump: a `^0.1.0` range does not pull it in automatically.
   queries now use the `by_tuple` and `by_resource_relation` prefixes, so each write updates 2
   indexes instead of 5. The rows returned are unchanged; page order and old cursors are not (see
   Breaking).
-- Adopt pnpm 10 with a release-age gate; releases are published only from CI with npm trusted
-  publishing and provenance. Pin the deepmerge-ts override to 8.0.2.
+- `engines.node` is now `>=20` (was `>=18`): convex 1.45, the lowest supported version, needs
+  Node.js 20, and Node.js 18 is end-of-life. convex 1.49 and later need Node.js 22.
+  **What to do:** use Node.js 20 or later (22 or later with convex 1.49+).
 - Document the error codes, that role/permission checks and last-owner protection are the host's
   job, and how to use `/test` in a consuming app.
-- Internal: CI and Publish set up pnpm through Corepack instead of a third-party action, CI runs
-  on `main` are never cancelled, the Privacy Guard's `checkout` and `setup-node` actions are
-  pinned to commits like every other action, every push to `main` publishes a canary, Renovate is
-  removed (dependency updates are a manual pass under the 7-day rule), and the React hook tests
-  render with `react-dom/server`, dropping the `@testing-library/react`, `@testing-library/dom`
-  and `jsdom` dev dependencies.
+- Internal: releases only from CI, a canary on every push to `main`, pnpm 10 with a
+  release-age gate, CI checks of the packed tarball and its docs, and more tests; no runtime
+  change.
+
+### Security
+
+- The `./react` docs now say each hook must be given a host query that authorizes the caller.
+  The 0.1.0 docs said to pass the host's re-export of the component query, which lets any client
+  read any member's or resource's edges. **What to do:** wrap the component query in a host
+  query that checks the caller before calling it.
 
 ## [0.1.0] - 2026-09-01
 

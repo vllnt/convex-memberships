@@ -1,9 +1,12 @@
 import { convexTest } from "convex-test";
-import type { FunctionReference, FunctionReturnType } from "convex/server";
-import { internalMutationGeneric } from "convex/server";
+import type { FunctionReference, FunctionReturnType, PaginationOptions } from "convex/server";
+import { internalMutationGeneric, makeFunctionReference, mutationGeneric } from "convex/server";
+import { v } from "convex/values";
 import { describe, expect, test } from "vitest";
-import { api } from "./_generated/api";
+import { api, components } from "./_generated/api";
 import schema from "./schema";
+import { Memberships } from "../../src/client";
+import type { MembershipsOptions } from "../../src/client";
 import { register } from "../../src/test";
 import componentSchema from "../../src/component/schema";
 
@@ -15,6 +18,21 @@ function setup() {
   const t = convexTest(schema, modules);
   register(t);
   return t;
+}
+
+/** Follow `continueCursor` until `isDone`, returning every row in page order. */
+async function allPages<T>(
+  fetchPage: (cursor: string | null) => Promise<{ page: T[]; isDone: boolean; continueCursor: string }>,
+): Promise<{ rows: T[]; pages: number }> {
+  const rows: T[] = [];
+  let cursor: string | null = null;
+  for (let pages = 1; pages <= 20; pages++) {
+    const res = await fetchPage(cursor);
+    rows.push(...res.page);
+    if (res.isDone) return { rows, pages };
+    cursor = res.continueCursor;
+  }
+  throw new Error("pagination did not finish in 20 pages");
 }
 
 describe("memberships — add", () => {
@@ -171,6 +189,16 @@ describe("memberships — remove", () => {
       }),
     ).toEqual({ removed: false });
   });
+
+  test("remove misses on another relation of the same pair and keeps the stored edge", async () => {
+    const t = setup();
+    const edge = { memberRef: "user_1", resourceRef: "org_1", relation: "member" };
+    await t.mutation(api.example.add, edge);
+    expect(await t.mutation(api.example.remove, { ...edge, relation: "admin" })).toEqual({
+      removed: false,
+    });
+    expect(await t.query(api.example.isMember, edge)).toBe(true);
+  });
 });
 
 describe("memberships — setRelation", () => {
@@ -277,6 +305,19 @@ describe("memberships — setRelation", () => {
       toRelation: "admin",
     });
     expect(r).toEqual({ ok: false, reason: "EXISTS" });
+  });
+
+  test("setRelation rejected with EXISTS writes nothing: both edges keep every field", async () => {
+    const t = setup();
+    const pair = { memberRef: "user_1", resourceRef: "org_1" };
+    await t.mutation(api.example.add, { ...pair, relation: "member", memberKind: "group", status: "invited" });
+    await t.mutation(api.example.add, { ...pair, relation: "admin", status: "active" });
+    const before = (await t.query(api.example.documents, { paginationOpts: PAGE })).page;
+    expect(before).toHaveLength(2);
+    expect(
+      await t.mutation(api.example.setRelation, { ...pair, fromRelation: "member", toRelation: "admin" }),
+    ).toEqual({ ok: false, reason: "EXISTS" });
+    expect((await t.query(api.example.documents, { paginationOpts: PAGE })).page).toEqual(before);
   });
 });
 
@@ -514,6 +555,15 @@ describe("memberships — isMember", () => {
         resourceRef: "org_3",
       }),
     ).toBe(false);
+  });
+
+  test("without relation: true for ANY stored relation, even 'banned' (the documented footgun)", async () => {
+    const t = setup();
+    const pair = { memberRef: "user_1", resourceRef: "org_1" };
+    await t.mutation(api.example.add, { ...pair, relation: "banned", status: "suspended" });
+    expect(await t.query(api.example.isMember, pair)).toBe(true);
+    expect(await t.query(api.example.isMember, { ...pair, relation: "member" })).toBe(false);
+    expect(await t.query(api.example.isMember, { ...pair, relation: "banned" })).toBe(true);
   });
 });
 
@@ -814,6 +864,261 @@ describe("memberships — pagination bounds", () => {
       (await t.query(api.example.members, { memberRef: "user_1", paginationOpts })).page,
     ).toEqual([]);
     expect((await t.query(api.example.documents, { paginationOpts })).page).toEqual([]);
+  });
+
+  type ListingQuery = "listMembers" | "members" | "documents";
+  const LISTING_QUERIES: ListingQuery[] = ["listMembers", "members", "documents"];
+
+  function queryPage(
+    t: ReturnType<typeof setup>,
+    name: ListingQuery,
+    paginationOpts: PaginationOptions,
+  ): Promise<{ page: unknown[]; isDone: boolean; continueCursor: string }> {
+    switch (name) {
+      case "listMembers":
+        return t.query(api.example.listMembers, { resourceRef: "org_1", paginationOpts });
+      case "members":
+        return t.query(api.example.members, { memberRef: "user_1", paginationOpts });
+      case "documents":
+        return t.query(api.example.documents, { paginationOpts });
+    }
+  }
+
+  test.each(
+    (["members", "documents"] as const).flatMap((name) =>
+      [0, 1001, 1.5, Number.POSITIVE_INFINITY].map((numItems) => [name, numItems] as const),
+    ),
+  )("%s rejects an invalid page size (%s)", async (name, numItems) => {
+    const t = setup();
+    await expect(queryPage(t, name, { cursor: null, numItems })).rejects.toMatchObject({
+      data: { code: "INVALID_PAGE_SIZE" },
+    });
+  });
+
+  test.each(
+    (["members", "documents"] as const).flatMap((name) =>
+      [0, 1.5, Number.POSITIVE_INFINITY].map((maximumRowsRead) => [name, maximumRowsRead] as const),
+    ),
+  )("%s rejects an invalid maximumRowsRead (%s)", async (name, maximumRowsRead) => {
+    const t = setup();
+    await expect(
+      queryPage(t, name, { cursor: null, numItems: 1, maximumRowsRead }),
+    ).rejects.toMatchObject({ data: { code: "INVALID_PAGE_SIZE" } });
+  });
+
+  test.each(LISTING_QUERIES)("%s accepts the minimum page size (1) and returns one row per page", async (name) => {
+    const t = setup();
+    await t.mutation(api.example.add, { memberRef: "user_1", resourceRef: "org_1", relation: "admin" });
+    await t.mutation(api.example.add, { memberRef: "user_1", resourceRef: "org_1", relation: "member" });
+    const first = await queryPage(t, name, { cursor: null, numItems: 1 });
+    expect(first.page).toHaveLength(1);
+    const { rows, pages } = await allPages((cursor) => queryPage(t, name, { cursor, numItems: 1 }));
+    expect(rows).toHaveLength(2);
+    expect(pages).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("memberships — page order across pages", () => {
+  const PAGE_OF_2 = 2;
+
+  async function seedResource(t: ReturnType<typeof setup>) {
+    // Inserted out of relation order on purpose.
+    for (const [memberRef, relation] of [
+      ["user_3", "member"],
+      ["user_1", "admin"],
+      ["user_2", "member"],
+      ["user_4", "admin"],
+      ["user_0", "viewer"],
+      ["user_5", "member"],
+    ] as const) {
+      await t.mutation(api.example.add, { memberRef, resourceRef: "org_1", relation });
+    }
+  }
+
+  async function seedMember(t: ReturnType<typeof setup>) {
+    // Inserted out of resource order on purpose.
+    for (const [resourceRef, relation] of [
+      ["org_c", "member"],
+      ["org_a", "viewer"],
+      ["org_b", "admin"],
+      ["org_a", "admin"],
+      ["org_b", "member"],
+    ] as const) {
+      await t.mutation(api.example.add, { memberRef: "user_1", resourceRef, relation });
+    }
+  }
+
+  const BY_RELATION_THEN_INSERTION = [
+    "user_1:admin",
+    "user_4:admin",
+    "user_3:member",
+    "user_2:member",
+    "user_5:member",
+    "user_0:viewer",
+  ];
+  const BY_RESOURCE_THEN_RELATION = [
+    "org_a:admin",
+    "org_a:viewer",
+    "org_b:admin",
+    "org_b:member",
+    "org_c:member",
+  ];
+
+  test("listMembers without relation: by relation, then insertion time", async () => {
+    const t = setup();
+    await seedResource(t);
+    const { rows } = await allPages((cursor) =>
+      t.query(api.example.listMembers, {
+        resourceRef: "org_1",
+        paginationOpts: { numItems: PAGE_OF_2, cursor },
+      }),
+    );
+    expect(rows.map((r) => `${r.memberRef}:${r.relation}`)).toEqual(BY_RELATION_THEN_INSERTION);
+  });
+
+  test("listMembers with relation: by insertion time", async () => {
+    const t = setup();
+    await seedResource(t);
+    const { rows } = await allPages((cursor) =>
+      t.query(api.example.listMembers, {
+        resourceRef: "org_1",
+        relation: "member",
+        paginationOpts: { numItems: PAGE_OF_2, cursor },
+      }),
+    );
+    expect(rows.map((r) => r.memberRef)).toEqual(["user_3", "user_2", "user_5"]);
+  });
+
+  test("members: by resource, then relation", async () => {
+    const t = setup();
+    await seedMember(t);
+    const { rows } = await allPages((cursor) =>
+      t.query(api.example.members, {
+        memberRef: "user_1",
+        paginationOpts: { numItems: PAGE_OF_2, cursor },
+      }),
+    );
+    expect(rows.map((r) => `${r.resourceRef}:${r.relation}`)).toEqual(BY_RESOURCE_THEN_RELATION);
+  });
+
+  test("documents with resourceRef: by relation, then insertion time", async () => {
+    const t = setup();
+    await seedResource(t);
+    const { rows } = await allPages((cursor) =>
+      t.query(api.example.documents, {
+        resourceRef: "org_1",
+        paginationOpts: { numItems: PAGE_OF_2, cursor },
+      }),
+    );
+    expect(rows.map((r) => `${r.memberRef}:${r.relation}`)).toEqual(BY_RELATION_THEN_INSERTION);
+  });
+
+  test("documents with only memberRef: by resource, then relation", async () => {
+    const t = setup();
+    await seedMember(t);
+    const { rows } = await allPages((cursor) =>
+      t.query(api.example.documents, {
+        memberRef: "user_1",
+        paginationOpts: { numItems: PAGE_OF_2, cursor },
+      }),
+    );
+    expect(rows.map((r) => `${r.resourceRef}:${r.relation}`)).toEqual(BY_RESOURCE_THEN_RELATION);
+  });
+
+  test("documents with no filter: by insertion time", async () => {
+    const t = setup();
+    await seedMember(t);
+    await seedResource(t);
+    const { rows } = await allPages((cursor) =>
+      t.query(api.example.documents, { paginationOpts: { numItems: PAGE_OF_2, cursor } }),
+    );
+    expect(rows.map((r) => `${r.memberRef}:${r.resourceRef}:${r.relation}`)).toEqual([
+      "user_1:org_c:member",
+      "user_1:org_a:viewer",
+      "user_1:org_b:admin",
+      "user_1:org_a:admin",
+      "user_1:org_b:member",
+      "user_3:org_1:member",
+      "user_1:org_1:admin",
+      "user_2:org_1:member",
+      "user_4:org_1:admin",
+      "user_0:org_1:viewer",
+      "user_5:org_1:member",
+    ]);
+    const createdAt = rows.map((r) => r.createdAt);
+    expect(createdAt).toEqual([...createdAt].sort((a, b) => a - b));
+  });
+});
+
+describe("memberships — client options used by add and remove", () => {
+  const edgeArgs = { memberRef: v.string(), resourceRef: v.string() };
+  const addRef = makeFunctionReference<"mutation", { memberRef: string; resourceRef: string }, string>(
+    "optionsHost:add",
+  );
+  const removeRef = makeFunctionReference<
+    "mutation",
+    { memberRef: string; resourceRef: string },
+    { removed: boolean }
+  >("optionsHost:remove");
+
+  // A host module built per test around a client with the given options.
+  function setupWithOptions(options: MembershipsOptions) {
+    const client = new Memberships(components.memberships, options);
+    const t = convexTest(schema, {
+      ...modules,
+      "./optionsHost.ts": () =>
+        Promise.resolve({
+          add: mutationGeneric({
+            args: edgeArgs,
+            returns: v.string(),
+            handler: (ctx, a) => client.add(ctx, a.memberRef, a.resourceRef),
+          }),
+          remove: mutationGeneric({
+            args: edgeArgs,
+            returns: v.object({ removed: v.boolean() }),
+            handler: (ctx, a) => client.remove(ctx, a.memberRef, a.resourceRef),
+          }),
+        }),
+    });
+    register(t);
+    return t;
+  }
+
+  const edge = { memberRef: "team_1", resourceRef: "org_1" };
+
+  test("add and remove without relation use the custom defaultRelation; add uses the custom defaultMemberKind", async () => {
+    const t = setupWithOptions({ defaultRelation: "owner", defaultMemberKind: "group" });
+    await t.mutation(addRef, edge);
+    const docs = (await t.query(api.example.documents, { paginationOpts: PAGE })).page;
+    expect(docs).toMatchObject([{ ...edge, relation: "owner", memberKind: "group" }]);
+    // An edge under the built-in default relation is not touched by the custom one.
+    await t.mutation(api.example.add, { ...edge, relation: "member" });
+    expect(await t.mutation(removeRef, edge)).toEqual({ removed: true });
+    expect(await t.query(api.example.isMember, { ...edge, relation: "owner" })).toBe(false);
+    expect(await t.query(api.example.isMember, { ...edge, relation: "member" })).toBe(true);
+    expect(await t.mutation(removeRef, edge)).toEqual({ removed: false });
+  });
+
+  test.each([
+    ["an empty defaultRelation", { defaultRelation: "" }],
+    ["an empty defaultMemberKind", { defaultMemberKind: "" }],
+    ["a defaultRelation over 512 code units", { defaultRelation: "r".repeat(513) }],
+    ["a defaultMemberKind over 512 code units", { defaultMemberKind: "k".repeat(513) }],
+  ] as const)("add with %s throws INVALID_ARGUMENT and stores nothing", async (_label, options) => {
+    const t = setupWithOptions(options);
+    await expect(t.mutation(addRef, edge)).rejects.toMatchObject({
+      data: { code: "INVALID_ARGUMENT" },
+    });
+    expect((await t.query(api.example.documents, { paginationOpts: PAGE })).page).toEqual([]);
+  });
+
+  test("remove with an empty defaultRelation throws INVALID_ARGUMENT and keeps the edge", async () => {
+    const t = setupWithOptions({ defaultRelation: "" });
+    await t.mutation(api.example.add, { ...edge, relation: "member" });
+    await expect(t.mutation(removeRef, edge)).rejects.toMatchObject({
+      data: { code: "INVALID_ARGUMENT" },
+    });
+    expect(await t.query(api.example.isMember, edge)).toBe(true);
   });
 });
 
