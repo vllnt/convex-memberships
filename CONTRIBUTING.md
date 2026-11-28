@@ -16,7 +16,8 @@ Use `pnpm build:codegen` only when you need to regenerate checked-in Convex `_ge
 have access to the selected Convex project.
 
 Dependency updates are a manual pass: no bot proposes them, and pnpm installs only versions
-published at least 7 days ago (`minimumReleaseAge` in `pnpm-workspace.yaml`).
+published at least 7 days ago, except our own `@vllnt/*` packages (`minimumReleaseAge` in
+`pnpm-workspace.yaml`).
 
 ## Testing
 
