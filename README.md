@@ -297,6 +297,7 @@ it in the host with `error instanceof ConvexError` and read `error.data.code`.
 | Code                | Message                                                           | Thrown by                             | Cause                                                                                                                    | Fix                                                                                         |
 | ------------------- | ----------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | `INVALID_ARGUMENT`  | `<field> must not be empty` (for example `relation must not be empty`) | `add`, `remove`, `setRelation`        | `memberRef`, `resourceRef`, `relation`, `memberKind`, `status`, `fromRelation` or `toRelation` is `""`, including an empty `defaultRelation` or `defaultMemberKind` | Pass a non-empty string; omit `status` instead of passing `""`                              |
+| `INVALID_ARGUMENT`  | `<field> must be at most 512 UTF-16 code units`                   | `add`, `setRelation`                  | `memberRef`, `resourceRef`, `relation`, `memberKind`, `status` or `toRelation` is longer than 512 (`string.length`), including a long `defaultRelation` or `defaultMemberKind` | Trim or hash the value before the write                                                     |
 | `INVALID_PAGE_SIZE` | `paginationOpts.numItems must be an integer between 1 and 1000`   | `listMembers`, `members`, `documents` | `numItems` is below 1, above 1000, fractional, `NaN` or infinite                                                         | Pass an integer from 1 through 1000                                                         |
 | `INVALID_PAGE_SIZE` | `paginationOpts.maximumRowsRead must be a positive finite integer` | `listMembers`, `members`, `documents` | `maximumRowsRead` is below 1, fractional, `NaN` or infinite                                                              | Pass a positive integer or omit it (values above 1000 are lowered to 1000 without an error) |
 
@@ -347,8 +348,11 @@ exist.
   `true` for a `"suspended"` edge.
 - `useMembers` and `useListMembers` load only the first 100 rows and have no
   load-more; use a paginated host query for more.
-- The component sets no length limit on refs, relations, `memberKind` or
-  `status`, beyond Convex's own value and index limits.
+- `add` rejects a ref, relation, `memberKind` or `status`, and `setRelation` a
+  `toRelation`, longer than 512 UTF-16 code units (JavaScript `string.length`); most characters count 1, an emoji or other character outside the Basic Multilingual Plane counts 2 (`INVALID_ARGUMENT`). Queries,
+  `remove` and `fromRelation` are not capped, so an edge stored before 0.2.0
+  with a longer value can still be read, removed or moved; `add` with that
+  value throws.
 
 ## Compatibility
 

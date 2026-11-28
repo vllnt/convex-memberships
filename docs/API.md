@@ -50,7 +50,8 @@ Adds the edge and returns its document id. `relation` defaults to
 existing id **and** sets `memberKind` and `status` to the incoming values
 (omitting `status` clears a stored one). Nothing is written when both already
 match. New edges get `createdAt = Date.now()`. Throws `INVALID_ARGUMENT` when
-`memberRef`, `resourceRef`, `relation`, `memberKind` or `status` is `""`.
+`memberRef`, `resourceRef`, `relation`, `memberKind` or `status` is `""` or
+longer than 512 UTF-16 code units (see [Length limit](#length-limit)).
 
 ### `remove`
 
@@ -80,7 +81,8 @@ its id, `memberKind`, `status` and `createdAt`. In order:
 4. Otherwise the relation is changed and the result is `{ ok: true }`.
 
 Throws `INVALID_ARGUMENT` for an empty `memberRef`, `resourceRef`,
-`fromRelation` or `toRelation`.
+`fromRelation` or `toRelation`, and for a `toRelation` longer than 512 UTF-16
+code units (see [Length limit](#length-limit)). `fromRelation` is not capped.
 
 ### `listMembers`
 
@@ -152,6 +154,16 @@ Mutations reject an empty string in any ref, relation, `memberKind` or `status`
 with `INVALID_ARGUMENT`. Queries accept empty strings, so a UI can pass `""`
 while an id loads; such a query finds nothing unless an edge with that empty
 value was stored by 0.1.0, which accepted empty strings.
+
+### Length limit
+
+`add` rejects a `memberRef`, `resourceRef`, `relation`, `memberKind` or
+`status`, and `setRelation` a `toRelation`, longer than 512 UTF-16 code units (JavaScript `string.length`); most characters count 1, an emoji or other character outside the Basic Multilingual Plane counts 2.
+The error is `INVALID_ARGUMENT` with message
+`<field> must be at most 512 UTF-16 code units`, and nothing is written.
+Queries, `remove` and `fromRelation` are not capped: an edge stored before
+0.2.0 with a longer value stays readable and can be removed or moved with
+`setRelation`, but `add` with that value throws and leaves the edge unchanged.
 
 ## Types
 
@@ -291,6 +303,9 @@ Invalid input throws a `ConvexError` whose `data` is `{ code, message }`:
 
 - `INVALID_ARGUMENT` from `add`, `remove` and `setRelation`: an empty string
   argument. Message `<field> must not be empty`.
+- `INVALID_ARGUMENT` from `add` and `setRelation`: a value longer than 512
+  UTF-16 code units (see [Length limit](#length-limit)). Message
+  `<field> must be at most 512 UTF-16 code units`.
 - `INVALID_PAGE_SIZE` from `listMembers`, `members` and `documents`: a
   `numItems` or `maximumRowsRead` outside the bounds under
   [Pagination](#pagination).
