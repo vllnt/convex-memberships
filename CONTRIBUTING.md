@@ -15,6 +15,9 @@ pnpm test:coverage
 Use `pnpm build:codegen` only when you need to regenerate checked-in Convex `_generated` files and
 have access to the selected Convex project.
 
+Dependency updates are a manual pass: no bot proposes them, and pnpm installs only versions
+published at least 7 days ago (`minimumReleaseAge` in `pnpm-workspace.yaml`).
+
 ## Testing
 
 Tests use [`convex-test`](https://docs.convex.dev/testing) with the `@edge-runtime/vm` environment:
