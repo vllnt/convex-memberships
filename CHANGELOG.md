@@ -11,11 +11,12 @@ bump: a `^0.1.0` range does not pull it in automatically.
 
 ### Breaking
 
-- `add` rejects a `memberRef`, `resourceRef`, `relation`, `memberKind` or `status` longer than
-  512 UTF-16 code units (JavaScript `string.length`; an emoji counts 2), and `setRelation` such a
-  `toRelation`, with `ConvexError({ code: "INVALID_ARGUMENT" })`. 0.1.0 had no limit. Edges stored
-  before 0.2.0 with a longer value stay readable and can be removed or moved with `setRelation`;
-  calling `add` again with that value throws `INVALID_ARGUMENT` and leaves the edge unchanged.
+- `add` rejects a `memberRef`, `resourceRef`, `relation`, `memberKind` or `status` longer than 512
+  UTF-16 code units (JavaScript `string.length`; an emoji counts 2), and `setRelation` rejects
+  such a `toRelation`, with `ConvexError({ code: "INVALID_ARGUMENT" })`. 0.1.0 had no limit. Edges
+  stored before 0.2.0 with a longer value stay readable and can be removed or moved with
+  `setRelation`; calling `add` again with that value throws `INVALID_ARGUMENT` and leaves the edge
+  unchanged.
   **What to do:** trim or hash long refs before calling `add` or `setRelation`.
 - `add`, `remove` and `setRelation` reject an empty `memberRef`, `resourceRef`, `relation`,
   `memberKind`, `status`, `fromRelation` or `toRelation` with
@@ -67,11 +68,12 @@ bump: a `^0.1.0` range does not pull it in automatically.
   Breaking).
 - `engines.node` is now `>=20` (was `>=18`): convex 1.45, the lowest supported version, needs
   Node.js 20, and Node.js 18 is end-of-life. convex 1.49 and later need Node.js 22.
-- Releases are published only from CI, with npm trusted publishing and provenance.
+  **What to do:** use Node.js 20 or later (22 or later with convex 1.49+).
 - Document the error codes, that role/permission checks and last-owner protection are the host's
   job, and how to use `/test` in a consuming app.
-- Internal: pnpm 10 with a release-age gate, a canary on every push to `main`, CI checks of the
-  packed tarball and its docs, and more tests; no runtime change.
+- Internal: releases only from CI, a canary on every push to `main`, pnpm 10 with a
+  release-age gate, CI checks of the packed tarball and its docs, and more tests; no runtime
+  change.
 
 ### Security
 
