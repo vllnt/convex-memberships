@@ -1,10 +1,10 @@
 # @vllnt/convex-memberships
 
-![Memberships — @vllnt/convex-memberships](https://raw.githubusercontent.com/vllnt/convex-memberships/main/.github/assets/thumbnail.png)
-
 TypeScript Convex component for memberships and roles: a flat ReBAC
 relationship graph with membership checks, paginated member lists and React
 hooks.
+
+![Memberships — @vllnt/convex-memberships](https://raw.githubusercontent.com/vllnt/convex-memberships/main/.github/assets/thumbnail.png)
 
 ## For coding agents
 
