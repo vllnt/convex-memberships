@@ -555,6 +555,20 @@ describe("memberships — documents", () => {
   });
 });
 
+describe("memberships — client defaults (no options)", () => {
+  test("add without relation or kind stores relation 'member' and kind 'user'", async () => {
+    const t = setup();
+    await t.mutation(api.example.add, { memberRef: "user_1", resourceRef: "org_1" });
+    const list = await t.query(api.example.listMembers, {
+      resourceRef: "org_1",
+      paginationOpts: PAGE,
+    });
+    expect(list.page).toEqual([
+      { memberRef: "user_1", memberKind: "user", relation: "member" },
+    ]);
+  });
+});
+
 describe("memberships — client options (custom relation + kind)", () => {
   test("default relation 'owner' and kind 'group' are applied", async () => {
     const t = setup();
