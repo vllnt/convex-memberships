@@ -22,7 +22,8 @@ const mockUseQuery = vi.mocked(useQuery);
 /**
  * Render `hook` once inside a component and capture what it returned. These
  * hooks only call the mocked `useQuery`, so one server render runs them fully
- * and needs no DOM.
+ * and needs no DOM. If a hook ever adds an effect, go back to a DOM render:
+ * a server render never runs effects.
  */
 function renderHook<T>(hook: () => T): { result: { current: T } } {
   const result: { current?: T } = {};
