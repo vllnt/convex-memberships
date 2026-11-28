@@ -36,7 +36,7 @@ src/
 │   └── types.ts           # public TypeScript interfaces
 ├── react/
 │   ├── index.tsx          # optional ./react entry — useIsMember, useMembers, useListMembers
-│   └── index.test.tsx     # hook tests (jsdom)
+│   └── index.test.tsx     # hook tests (server render, no DOM)
 └── component/
     ├── _generated/         # Convex codegen output (`pnpm codegen`), never edit
     ├── guards.ts           # requireNonEmpty() write-path argument guard

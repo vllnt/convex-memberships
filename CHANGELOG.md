@@ -70,6 +70,12 @@ bump: a `^0.1.0` range does not pull it in automatically.
   publishing and provenance. Pin the deepmerge-ts override to 8.0.2.
 - Document the error codes, that role/permission checks and last-owner protection are the host's
   job, and how to use `/test` in a consuming app.
+- Internal: CI and Publish set up pnpm through Corepack instead of a third-party action, CI runs
+  on `main` are never cancelled, the Privacy Guard's `checkout` and `setup-node` actions are
+  pinned to commits like every other action, every push to `main` publishes a canary, Renovate is
+  removed (dependency updates are a manual pass under the 7-day rule), and the React hook tests
+  render with `react-dom/server`, dropping the `@testing-library/react`, `@testing-library/dom`
+  and `jsdom` dev dependencies.
 
 ## [0.1.0] - 2026-09-01
 

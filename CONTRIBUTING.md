@@ -15,6 +15,10 @@ pnpm test:coverage
 Use `pnpm build:codegen` only when you need to regenerate checked-in Convex `_generated` files and
 have access to the selected Convex project.
 
+Dependency updates are a manual pass: no bot proposes them, and pnpm installs only versions
+published at least 7 days ago, except our own `@vllnt/*` packages (`minimumReleaseAge` in
+`pnpm-workspace.yaml`).
+
 ## Testing
 
 Tests use [`convex-test`](https://docs.convex.dev/testing) with the `@edge-runtime/vm` environment:
@@ -50,9 +54,8 @@ at least one adversarial test (auth-denied, invalid input, boundary).
 Maintainers only. Every publish runs in `.github/workflows/publish.yml` with npm trusted
 publishing and provenance; nothing is published from a local machine.
 
-- Canary (`@canary`): every push to `main` that matches the `paths` filter in `publish.yml`
-  publishes one. It never moves `@latest`.
-  To publish one without such a push, run the workflow manually on `main`.
+- Canary (`@canary`): every push to `main` publishes one. It never moves `@latest`.
+  To publish one without a push, run the workflow manually on `main`.
 - Stable (`@latest`): merge a PR that sets `package.json` `version` and adds a matching
   `## [X.Y.Z]` entry to `CHANGELOG.md`, then push the tag `vX.Y.Z` on that `main` commit.
 
