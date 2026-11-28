@@ -15,7 +15,9 @@ edge is `(memberRef, resourceRef, relation)` with an opaque `memberKind`
 `useListMembers` (the two list hooks load the first 100 rows only). `add` is idempotent on the tuple and
 overwrites `memberKind` and `status` on re-add. `setRelation` returns
 `{ ok: false, reason }` (`NOT_FOUND`, `EXISTS`) instead of throwing. Writes
-throw `ConvexError` with `data.code` `INVALID_ARGUMENT` for an empty string;
+throw `ConvexError` with `data.code` `INVALID_ARGUMENT` for an empty string,
+and `add` and the `toRelation` of `setRelation` for a value longer than 512 UTF-16
+code units (`string.length`; an emoji counts 2);
 listing queries throw `INVALID_PAGE_SIZE` unless `numItems` is an integer from
 1 through 1000 and `maximumRowsRead`, if given, is a positive integer (it is
 capped at 1000). `isMember` without

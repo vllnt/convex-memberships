@@ -1,5 +1,6 @@
 import { convexTest } from "convex-test";
-import type { FunctionReturnType } from "convex/server";
+import type { FunctionReference, FunctionReturnType } from "convex/server";
+import { internalMutationGeneric } from "convex/server";
 import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
@@ -1003,5 +1004,190 @@ describe("memberships — argument validation", () => {
       }),
     ).toEqual({ ok: false, reason: "EXISTS" });
     expect(await t.query(api.example.isMember, { ...base, relation: "member" })).toBe(true);
+  });
+});
+
+const ADD_FIELDS = ["memberRef", "resourceRef", "relation", "memberKind", "status"] as const;
+const LIMIT = 512;
+// "😀" is outside the Basic Multilingual Plane: `"😀".length === 2`.
+const EMOJI = "\u{1F600}";
+
+describe("memberships — length limit (512 UTF-16 code units)", () => {
+  const base = { memberRef: "user_1", resourceRef: "org_1", relation: "member" };
+  const move = { memberRef: base.memberRef, resourceRef: base.resourceRef, fromRelation: "member" };
+
+  async function allDocs(t: ReturnType<typeof setup>) {
+    return (await t.query(api.example.documents, { paginationOpts: PAGE })).page;
+  }
+
+  test.each(ADD_FIELDS)("add accepts a %s of exactly 512 code units", async (field) => {
+    const t = setup();
+    const value = "x".repeat(LIMIT);
+    await t.mutation(api.example.add, { ...base, memberKind: "user", [field]: value });
+    const docs = await allDocs(t);
+    expect(docs).toHaveLength(1);
+    expect(docs[0]?.[field]).toBe(value);
+  });
+
+  test.each(ADD_FIELDS)("add rejects a %s of 513 code units and stores nothing", async (field) => {
+    const t = setup();
+    await expect(
+      t.mutation(api.example.add, { ...base, memberKind: "user", [field]: "x".repeat(LIMIT + 1) }),
+    ).rejects.toMatchObject({
+      data: { code: "INVALID_ARGUMENT", message: `${field} must be at most 512 UTF-16 code units` },
+    });
+    expect(await allDocs(t)).toHaveLength(0);
+  });
+
+  test.each(ADD_FIELDS)(
+    "add counts UTF-16 code units for %s: 256 emoji pass, 256 emoji plus one ASCII character fail",
+    async (field) => {
+      const t = setup();
+      const atLimit = EMOJI.repeat(LIMIT / 2);
+      expect(atLimit.length).toBe(LIMIT);
+      await expect(
+        t.mutation(api.example.add, { ...base, memberKind: "user", [field]: `${atLimit}x` }),
+      ).rejects.toMatchObject({ data: { code: "INVALID_ARGUMENT" } });
+      expect(await allDocs(t)).toHaveLength(0);
+      await t.mutation(api.example.add, { ...base, memberKind: "user", [field]: atLimit });
+      expect((await allDocs(t))[0]?.[field]).toBe(atLimit);
+    },
+  );
+
+  test("setRelation accepts a toRelation of exactly 512 code units", async () => {
+    const t = setup();
+    await t.mutation(api.example.add, base);
+    const toRelation = "x".repeat(LIMIT);
+    expect(await t.mutation(api.example.setRelation, { ...move, toRelation })).toEqual({ ok: true });
+    expect(await t.query(api.example.isMember, { ...base, relation: toRelation })).toBe(true);
+  });
+
+  test("setRelation rejects a toRelation of 513 code units and leaves the edge unchanged", async () => {
+    const t = setup();
+    await t.mutation(api.example.add, base);
+    const before = await allDocs(t);
+    await expect(
+      t.mutation(api.example.setRelation, { ...move, toRelation: "x".repeat(LIMIT + 1) }),
+    ).rejects.toMatchObject({
+      data: { code: "INVALID_ARGUMENT", message: "toRelation must be at most 512 UTF-16 code units" },
+    });
+    expect(await allDocs(t)).toEqual(before);
+  });
+
+  test("setRelation counts UTF-16 code units: 256 emoji pass, 256 emoji plus one ASCII character fail", async () => {
+    const t = setup();
+    await t.mutation(api.example.add, base);
+    const before = await allDocs(t);
+    const atLimit = EMOJI.repeat(LIMIT / 2);
+    await expect(
+      t.mutation(api.example.setRelation, { ...move, toRelation: `${atLimit}x` }),
+    ).rejects.toMatchObject({ data: { code: "INVALID_ARGUMENT" } });
+    expect(await allDocs(t)).toEqual(before);
+    expect(await t.mutation(api.example.setRelation, { ...move, toRelation: atLimit })).toEqual({
+      ok: true,
+    });
+    expect(await t.query(api.example.isMember, { ...base, relation: atLimit })).toBe(true);
+  });
+});
+
+describe("memberships — edges stored before 0.2.0 with a value over the limit", () => {
+  const LONG_MEMBER = "m".repeat(600);
+  const LONG_RELATION = "r".repeat(600);
+  const legacy = {
+    memberRef: LONG_MEMBER,
+    memberKind: "user",
+    resourceRef: "org_1",
+    relation: LONG_RELATION,
+    status: "active",
+    createdAt: 1,
+  };
+  const edge = { memberRef: LONG_MEMBER, resourceRef: "org_1" };
+
+  type SeedApi = {
+    legacySeed: { insert: FunctionReference<"mutation", "internal", Record<string, never>, string> };
+  };
+
+  // Simulates a row an older version wrote: a test-only module mounted inside the
+  // component inserts straight into its `memberships` table, bypassing `add`.
+  async function setupWithLegacyRow() {
+    const t = convexTest(schema, modules);
+    const component = t.registerComponent<SeedApi>("memberships", componentSchema, {
+      ...import.meta.glob("../../src/component/**/*.ts"),
+      "../../src/component/legacySeed.ts": () =>
+        Promise.resolve({
+          insert: internalMutationGeneric({
+            args: {},
+            handler: (ctx) => ctx.db.insert("memberships", legacy),
+          }),
+        }),
+    });
+    await t.mutation(component.legacySeed.insert, {});
+    return t;
+  }
+
+  async function allDocs(t: ReturnType<typeof setup>) {
+    return (await t.query(api.example.documents, { paginationOpts: PAGE })).page;
+  }
+
+  test("every query returns the long edge", async () => {
+    const t = await setupWithLegacyRow();
+    expect(await t.query(api.example.isMember, { ...edge, relation: LONG_RELATION })).toBe(true);
+    expect(await t.query(api.example.isMember, edge)).toBe(true);
+    const entry = { memberRef: LONG_MEMBER, memberKind: "user", relation: LONG_RELATION };
+    expect(
+      (await t.query(api.example.listMembers, { resourceRef: "org_1", paginationOpts: PAGE })).page,
+    ).toEqual([entry]);
+    expect(
+      (
+        await t.query(api.example.listMembers, {
+          resourceRef: "org_1",
+          relation: LONG_RELATION,
+          paginationOpts: PAGE,
+        })
+      ).page,
+    ).toEqual([entry]);
+    expect(
+      (await t.query(api.example.members, { memberRef: LONG_MEMBER, paginationOpts: PAGE })).page,
+    ).toEqual([{ resourceRef: "org_1", relation: LONG_RELATION }]);
+    expect(await allDocs(t)).toEqual([legacy]);
+    expect(
+      (await t.query(api.example.documents, { resourceRef: "org_1", paginationOpts: PAGE })).page,
+    ).toEqual([legacy]);
+    expect(
+      (await t.query(api.example.documents, { memberRef: LONG_MEMBER, paginationOpts: PAGE })).page,
+    ).toEqual([legacy]);
+  });
+
+  test("remove removes the long edge", async () => {
+    const t = await setupWithLegacyRow();
+    expect(await t.mutation(api.example.remove, { ...edge, relation: LONG_RELATION })).toEqual({
+      removed: true,
+    });
+    expect(await allDocs(t)).toHaveLength(0);
+  });
+
+  test("setRelation moves the long edge to a short relation", async () => {
+    const t = await setupWithLegacyRow();
+    expect(
+      await t.mutation(api.example.setRelation, {
+        ...edge,
+        fromRelation: LONG_RELATION,
+        toRelation: "member",
+      }),
+    ).toEqual({ ok: true });
+    expect(await allDocs(t)).toEqual([{ ...legacy, relation: "member" }]);
+  });
+
+  test("re-add of the exact long tuple throws INVALID_ARGUMENT and leaves the row unchanged", async () => {
+    const t = await setupWithLegacyRow();
+    await expect(
+      t.mutation(api.example.add, {
+        ...edge,
+        relation: LONG_RELATION,
+        memberKind: "group",
+        status: "suspended",
+      }),
+    ).rejects.toMatchObject({ data: { code: "INVALID_ARGUMENT" } });
+    expect(await allDocs(t)).toEqual([legacy]);
   });
 });

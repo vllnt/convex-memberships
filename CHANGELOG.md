@@ -8,11 +8,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [0.2.0] - 2026-11-28
 
-0.2.0 has two breaking changes for 0.1.0 users. They are why this release is a minor
+0.2.0 has three breaking changes for 0.1.0 users. They are why this release is a minor
 bump: a `^0.1.0` range does not pull it in automatically.
 
 ### Breaking
 
+- `add` rejects a `memberRef`, `resourceRef`, `relation`, `memberKind` or `status` longer than
+  512 UTF-16 code units (JavaScript `string.length`; an emoji counts 2), and `setRelation` such a
+  `toRelation`, with `ConvexError({ code: "INVALID_ARGUMENT" })`. 0.1.0 had no limit. Edges stored
+  before 0.2.0 with a longer value stay readable and can be removed or moved with `setRelation`;
+  calling `add` again with that value throws `INVALID_ARGUMENT` and leaves the edge unchanged.
+  **What to do:** trim or hash long refs before calling `add` or `setRelation`.
 - `add`, `remove` and `setRelation` reject an empty `memberRef`, `resourceRef`, `relation`,
   `memberKind`, `status`, `fromRelation` or `toRelation` with
   `ConvexError({ code: "INVALID_ARGUMENT" })`. 0.1.0 accepted these and stored the empty value
