@@ -906,6 +906,24 @@ describe("memberships — pagination bounds", () => {
     ).rejects.toMatchObject({ data: { code: "INVALID_PAGE_SIZE" } });
   });
 
+  test("a re-run with endCursor reads its whole range, past maximumRowsRead", async () => {
+    const t = setup();
+    for (const memberRef of ["user_1", "user_2", "user_3"]) {
+      await t.mutation(api.example.add, { memberRef, resourceRef: "org_1", relation: "member" });
+    }
+    const first = await queryPage(t, "listMembers", { cursor: null, numItems: 3 });
+    expect(first.page).toHaveLength(3);
+    // A reactive client re-runs a loaded page with its end cursor; Convex then
+    // returns the whole range and does not apply maximumRowsRead.
+    const rerun = await queryPage(t, "listMembers", {
+      cursor: null,
+      endCursor: first.continueCursor,
+      numItems: 1,
+      maximumRowsRead: 1,
+    });
+    expect(rerun.page).toHaveLength(3);
+  });
+
   test.each(LISTING_QUERIES)("%s accepts the minimum page size (1) and returns one row per page", async (name) => {
     const t = setup();
     await t.mutation(api.example.add, { memberRef: "user_1", resourceRef: "org_1", relation: "admin" });

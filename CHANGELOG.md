@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The docs no longer say a page never reads more than 1000 rows: the `maximumRowsRead` cap holds on
+  the first run of a page, but a reactive re-run with an `endCursor` reads its whole range.
+
 ## [0.2.0] - 2026-11-28
 
 0.2.0 has three breaking changes for 0.1.0 users. They are why this release is a minor

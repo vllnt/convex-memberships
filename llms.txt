@@ -20,7 +20,7 @@ and `add` and the `toRelation` of `setRelation` for a value longer than 512 UTF-
 code units (`string.length`; an emoji counts 2);
 listing queries throw `INVALID_PAGE_SIZE` unless `numItems` is an integer from
 1 through 1000 and `maximumRowsRead`, if given, is a positive integer (it is
-capped at 1000). `isMember` without
+capped at 1000, except on reactive re-runs with an `endCursor`). `isMember` without
 `relation` returns `true` for any stored relation, including `"invited"` or
 `"banned"`: do not use it as an authorization check. Edges are flat: no
 transitive group expansion. The component never reads auth; the host
