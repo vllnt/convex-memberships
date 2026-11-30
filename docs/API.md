@@ -144,7 +144,9 @@ with `cursor: null`, then pass the returned `continueCursor` until `isDone` is
   `INVALID_PAGE_SIZE`.
 - `maximumRowsRead`, when given, must be a positive finite integer, otherwise
   `INVALID_PAGE_SIZE`. It defaults to 1000, and larger values are lowered to
-  1000, so explicit reactive cursor ranges stay bounded.
+  1000. The cap holds on the first run of a page; a reactive re-run with an
+  `endCursor` returns the whole range between its cursors, and Convex ignores
+  `maximumRowsRead` there, so only Convex transaction read limits apply.
 - Do not reuse a cursor issued by 0.1.0: the indexes changed, so restart from
   `cursor: null`.
 

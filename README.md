@@ -320,7 +320,10 @@ exist.
 ## Limits and gotchas
 
 - `numItems` must be an integer from 1 through 1000. `maximumRowsRead` defaults
-  to 1000 and is capped at 1000, so a page never reads more than 1000 rows.
+  to 1000 and is capped at 1000 on the first run of a page. A reactive re-run
+  with an `endCursor` (as `usePaginatedQuery` sends) returns the whole range
+  between its cursors, and Convex ignores `maximumRowsRead` there; only Convex
+  transaction read limits apply.
 - `isMember` without `relation` returns `true` for **any** stored relation,
   including ones such as `"invited"`, `"suspended"` or `"banned"`. Do not use it
   as an authorization check; pass `relation`, or check each accepted relation.
