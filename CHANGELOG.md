@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format is based on
 
 - The docs no longer say a page never reads more than 1000 rows: the `maximumRowsRead` cap holds on
   the first run of a page, but a reactive re-run with an `endCursor` reads its whole range.
+- Privacy check: same result on macOS as on Linux (unsupported pattern forms are
+  refused instead of silently missing); scripts run on macOS bash 3.2; CI fails
+  red on an invalid private-pattern secret line.
 
 ## [0.2.0] - 2026-11-28
 
