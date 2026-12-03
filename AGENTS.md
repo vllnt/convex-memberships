@@ -63,8 +63,8 @@ sandboxed table is unreachable by the host except through the component's export
 ## Key design decisions
 
 - **Flat ReBAC tuple graph.** Edges are `(memberRef, resourceRef, relation)`. No transitive
-  expansion in 0.1.0 — a member of a group that is a member of an org is NOT auto-resolved to
-  a member of the org. `expandMembers` / `resolve` is vNext.
+  expansion in this version — a member of a group that is a member of an org is NOT auto-resolved
+  to a member of the org. `expandMembers` / `resolve` is vNext.
 - **`add` is tuple-idempotent and patches.** If the exact tuple `(memberRef, resourceRef,
   relation)` already exists, the existing id is returned **and** `memberKind` / `status` are
   patched to the incoming values. Re-adding with a different `memberKind` updates the stored
