@@ -6,9 +6,9 @@ import { ConvexError } from "convex/values";
  * and a read of an unknown tuple finds nothing.
  */
 export function requireNonEmpty(
-  fields: Record<string, string | undefined>,
+  fields: readonly (readonly [name: string, value: string | undefined])[],
 ): void {
-  for (const [name, value] of Object.entries(fields)) {
+  for (const [name, value] of fields) {
     if (value === "") {
       throw new ConvexError({
         code: "INVALID_ARGUMENT",
@@ -27,9 +27,9 @@ export const MAX_REF_LENGTH = 512;
  * and `fromRelation` stay uncapped so edges stored before the cap stay reachable.
  */
 export function requireMaxLength(
-  fields: Record<string, string | undefined>,
+  fields: readonly (readonly [name: string, value: string | undefined])[],
 ): void {
-  for (const [name, value] of Object.entries(fields)) {
+  for (const [name, value] of fields) {
     if (value !== undefined && value.length > MAX_REF_LENGTH) {
       throw new ConvexError({
         code: "INVALID_ARGUMENT",

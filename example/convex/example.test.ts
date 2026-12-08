@@ -1458,6 +1458,49 @@ describe("memberships — argument validation", () => {
     },
   );
 
+  test("with several bad fields, the error names the first in argument order", async () => {
+    const t = setup();
+    const empty = {
+      memberKind: "",
+      memberRef: "",
+      relation: "",
+      resourceRef: "",
+      status: "",
+    };
+    await expect(t.mutation(api.mutations.add, empty)).rejects.toMatchObject({
+      data: { message: "memberRef must not be empty" },
+    });
+    const long = "x".repeat(513);
+    await expect(
+      t.mutation(api.mutations.add, {
+        ...userBase,
+        memberKind: long,
+        memberRef: long,
+      }),
+    ).rejects.toMatchObject({
+      data: { message: "memberRef must be at most 512 UTF-16 code units" },
+    });
+    await expect(
+      t.mutation(api.mutations.remove, {
+        memberRef: "user_1",
+        relation: "",
+        resourceRef: "",
+      }),
+    ).rejects.toMatchObject({
+      data: { message: "resourceRef must not be empty" },
+    });
+    await expect(
+      t.mutation(api.mutations.setRelation, {
+        fromRelation: "",
+        memberRef: "",
+        resourceRef: "",
+        toRelation: "",
+      }),
+    ).rejects.toMatchObject({
+      data: { message: "memberRef must not be empty" },
+    });
+  });
+
   test("reactive queries stay permissive on placeholder (empty) values", async () => {
     const t = setup();
     expect(

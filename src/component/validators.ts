@@ -9,8 +9,7 @@ import { v } from "convex/values";
 export const memberKind = v.string();
 
 /** A full membership edge as stored — returned by document-shaped queries. */
-// eslint-disable-next-line unicorn/prevent-abbreviations -- matches the published `MembershipDoc` type name; renaming waits for the next major
-export const membershipDoc = v.object({
+export const membershipDocument = v.object({
   createdAt: v.number(),
   memberKind,
   memberRef: v.string(),
@@ -67,9 +66,8 @@ export const resourceEntryPage = v.object({
 });
 
 /** A page of full membership docs, as returned by the paginated `documents`. */
-// eslint-disable-next-line unicorn/prevent-abbreviations -- matches the published `MembershipDoc` type name; renaming waits for the next major
-export const membershipDocPage = v.object({
+export const membershipDocumentPage = v.object({
   continueCursor: v.string(),
   isDone: v.boolean(),
-  page: v.array(membershipDoc),
+  page: v.array(membershipDocument),
 });

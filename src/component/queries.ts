@@ -5,8 +5,7 @@ import { ConvexError, v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import {
   memberEntryPage,
-  // eslint-disable-next-line unicorn/prevent-abbreviations -- matches the published `MembershipDoc` type name; renaming waits for the next major
-  membershipDocPage,
+  membershipDocumentPage,
   resourceEntryPage,
 } from "./validators.js";
 
@@ -191,5 +190,5 @@ export const documents = query({
       })),
     };
   },
-  returns: membershipDocPage,
+  returns: membershipDocumentPage,
 });

@@ -51,13 +51,13 @@ export const add = mutation({
     status: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const fields = {
-      memberKind: args.memberKind,
-      memberRef: args.memberRef,
-      relation: args.relation,
-      resourceRef: args.resourceRef,
-      status: args.status,
-    };
+    const fields: readonly (readonly [string, string | undefined])[] = [
+      ["memberRef", args.memberRef],
+      ["memberKind", args.memberKind],
+      ["resourceRef", args.resourceRef],
+      ["relation", args.relation],
+      ["status", args.status],
+    ];
     requireNonEmpty(fields);
     requireMaxLength(fields);
     const existing = await findEdge(ctx, args);
@@ -84,11 +84,11 @@ export const remove = mutation({
     resourceRef: v.string(),
   },
   handler: async (ctx, args) => {
-    requireNonEmpty({
-      memberRef: args.memberRef,
-      relation: args.relation,
-      resourceRef: args.resourceRef,
-    });
+    requireNonEmpty([
+      ["memberRef", args.memberRef],
+      ["resourceRef", args.resourceRef],
+      ["relation", args.relation],
+    ]);
     const existing = await findEdge(ctx, args);
     if (existing === null) {
       return { removed: false };
@@ -107,13 +107,13 @@ export const setRelation = mutation({
     toRelation: v.string(),
   },
   handler: async (ctx, args): Promise<SetRelationResult> => {
-    requireNonEmpty({
-      fromRelation: args.fromRelation,
-      memberRef: args.memberRef,
-      resourceRef: args.resourceRef,
-      toRelation: args.toRelation,
-    });
-    requireMaxLength({ toRelation: args.toRelation });
+    requireNonEmpty([
+      ["memberRef", args.memberRef],
+      ["resourceRef", args.resourceRef],
+      ["fromRelation", args.fromRelation],
+      ["toRelation", args.toRelation],
+    ]);
+    requireMaxLength([["toRelation", args.toRelation]]);
     const from = await findEdge(ctx, { ...args, relation: args.fromRelation });
     if (from === null) {
       return { ok: false, reason: "NOT_FOUND" };
