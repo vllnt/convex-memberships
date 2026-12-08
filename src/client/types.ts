@@ -1,6 +1,6 @@
 /** Public TypeScript surface for the memberships client. */
 
-import type { PaginationOptions, PaginationResult } from "convex/server";
+import type { PaginationResult } from "convex/server";
 
 /**
  * What a tuple's member points at — an opaque, host-classified string
@@ -9,34 +9,38 @@ import type { PaginationOptions, PaginationResult } from "convex/server";
 export type MemberKind = string;
 
 /** A member of a resource, as returned by {@link Memberships.listMembers}. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- published interface; a type alias would drop declaration merging for consumers
 export interface MemberEntry {
-  memberRef: string;
   memberKind: MemberKind;
+  memberRef: string;
   relation: string;
 }
 
 /** A resource a member relates to, as returned by {@link Memberships.members}. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- published interface; a type alias would drop declaration merging for consumers
 export interface ResourceEntry {
-  resourceRef: string;
   relation: string;
+  resourceRef: string;
 }
 
 /** A full membership edge, as returned by {@link Memberships.documents}. */
+// eslint-disable-next-line unicorn/prevent-abbreviations, @typescript-eslint/consistent-type-definitions -- matches the published `MembershipDoc` type name; renaming waits for the next major; published interface; a type alias would drop declaration merging for consumers
 export interface MembershipDoc {
-  memberRef: string;
-  memberKind: MemberKind;
-  resourceRef: string;
-  relation: string;
-  /** Opaque host-stamped lifecycle marker, if any. */
-  status?: string;
   /** Epoch milliseconds the edge was first inserted. */
   createdAt: number;
+  memberKind: MemberKind;
+  memberRef: string;
+  relation: string;
+  resourceRef: string;
+  /** Opaque host-stamped lifecycle marker, if any. */
+  status?: string;
 }
 
 /** Stable code-tag explaining why a {@link Memberships.setRelation} was rejected. */
-export type SetRelationReason = "NOT_FOUND" | "EXISTS";
+export type SetRelationReason = "EXISTS" | "NOT_FOUND";
 
 /** Result of {@link Memberships.setRelation} — may be rejected. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- published interface; a type alias would drop declaration merging for consumers
 export interface SetRelationResult {
   ok: boolean;
   /** Stable code-tag when `ok` is false. */
@@ -44,6 +48,7 @@ export interface SetRelationResult {
 }
 
 /** Result of {@link Memberships.remove} — `removed` is true if an edge was deleted. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- published interface; a type alias would drop declaration merging for consumers
 export interface RemoveResult {
   removed: boolean;
 }
@@ -54,16 +59,17 @@ export interface RemoveResult {
  */
 export type Page<T> = Pick<
   PaginationResult<T>,
-  "page" | "isDone" | "continueCursor"
+  "continueCursor" | "isDone" | "page"
 >;
 
 /** Pagination options, as accepted by the paginated client methods. */
-export type { PaginationOptions };
+export { type PaginationOptions } from "convex/server";
 
 /** Construction options for the {@link Memberships} client. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- published interface; a type alias would drop declaration merging for consumers
 export interface MembershipsOptions {
-  /** Relation `add` and `remove` use when `relation` is omitted. Default `"member"`. */
-  defaultRelation?: string;
   /** Member kind `add` uses when `memberKind` is omitted. Default `"user"`. */
   defaultMemberKind?: MemberKind;
+  /** Relation `add` and `remove` use when `relation` is omitted. Default `"member"`. */
+  defaultRelation?: string;
 }

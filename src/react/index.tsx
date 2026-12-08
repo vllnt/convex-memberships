@@ -4,8 +4,8 @@
  * Thin, tree-shakeable hooks over `convex/react`'s `useQuery`. Each hook takes
  * a reference to a **host** query (the host owns its `api`; this layer never
  * imports it) plus the query args, and returns the query result or `undefined`
- * while it loads. That host query must wrap the component and authorize the
- * caller: the hook sends its args from the client, so a plain re-export of a
+ * while it loads. That host query must wrap the component and check that the
+ * caller may read the edges: the hook sends its args from the client, so a plain re-export of a
  * component query would let any client read any member's or resource's edges.
  *
  * `react` is an optional peer dependency — a backend-only consumer never
@@ -16,7 +16,12 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReference } from "convex/server";
+
 import type { MemberEntry, Page, ResourceEntry } from "../client/types.js";
+
+/** The first page of 100; Convex starts pagination at a `null` cursor. */
+// eslint-disable-next-line unicorn/no-null -- Convex `paginationOpts` takes `cursor: null` for the first page
+const FIRST_PAGE = { cursor: null, numItems: 100 };
 
 /**
  * A reference to the host's own `isMember` query (e.g. `api.memberships.isMember`):
@@ -26,7 +31,7 @@ import type { MemberEntry, Page, ResourceEntry } from "../client/types.js";
 export type IsMemberRef = FunctionReference<
   "query",
   "public",
-  { memberRef: string; resourceRef: string; relation?: string },
+  { memberRef: string; relation?: string; resourceRef: string },
   boolean
 >;
 
@@ -40,7 +45,7 @@ export type MembersRef = FunctionReference<
   "public",
   {
     memberRef: string;
-    paginationOpts: { numItems: number; cursor: string | null };
+    paginationOpts: { cursor: null | string; numItems: number };
   },
   Page<ResourceEntry>
 >;
@@ -54,9 +59,9 @@ export type ListMembersRef = FunctionReference<
   "query",
   "public",
   {
-    resourceRef: string;
+    paginationOpts: { cursor: null | string; numItems: number };
     relation?: string;
-    paginationOpts: { numItems: number; cursor: string | null };
+    resourceRef: string;
   },
   Page<MemberEntry>
 >;
@@ -80,7 +85,7 @@ export type ListMembersRef = FunctionReference<
  */
 export function useIsMember(
   isMemberRef: IsMemberRef,
-  args: { memberRef: string; resourceRef: string; relation?: string },
+  args: { memberRef: string; relation?: string; resourceRef: string },
 ): boolean | undefined {
   return useQuery(isMemberRef, args);
 }
@@ -104,7 +109,7 @@ export function useMembers(
 ): ReturnType<typeof useQuery<MembersRef>> {
   return useQuery(membersRef, {
     memberRef: args.memberRef,
-    paginationOpts: { numItems: 100, cursor: null },
+    paginationOpts: FIRST_PAGE,
   });
 }
 
@@ -128,11 +133,11 @@ export function useMembers(
  */
 export function useListMembers(
   listMembersRef: ListMembersRef,
-  args: { resourceRef: string; relation?: string },
+  args: { relation?: string; resourceRef: string },
 ): ReturnType<typeof useQuery<ListMembersRef>> {
   return useQuery(listMembersRef, {
+    paginationOpts: FIRST_PAGE,
+    ...(args.relation === undefined ? {} : { relation: args.relation }),
     resourceRef: args.resourceRef,
-    relation: args.relation,
-    paginationOpts: { numItems: 100, cursor: null },
   });
 }

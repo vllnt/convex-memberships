@@ -2,8 +2,9 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["vitest/globals"],
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext"
+    // Type-check only (no emit), so example/ may join the program.
+    "rootDir": ".",
+    "noEmit": true
   },
   "include": ["src/**/*", "example/**/*"]
 }

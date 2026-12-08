@@ -9,26 +9,27 @@ import { v } from "convex/values";
 export const memberKind = v.string();
 
 /** A full membership edge as stored — returned by document-shaped queries. */
+// eslint-disable-next-line unicorn/prevent-abbreviations -- matches the published `MembershipDoc` type name; renaming waits for the next major
 export const membershipDoc = v.object({
-  memberRef: v.string(),
-  memberKind,
-  resourceRef: v.string(),
-  relation: v.string(),
-  status: v.optional(v.string()),
   createdAt: v.number(),
+  memberKind,
+  memberRef: v.string(),
+  relation: v.string(),
+  resourceRef: v.string(),
+  status: v.optional(v.string()),
 });
 
 /** Projection returned by `listMembers` — who relates to a resource, and how. */
 export const memberEntry = v.object({
-  memberRef: v.string(),
   memberKind,
+  memberRef: v.string(),
   relation: v.string(),
 });
 
 /** Projection returned by `members` — which resources a member relates to, and how. */
 export const resourceEntry = v.object({
-  resourceRef: v.string(),
   relation: v.string(),
+  resourceRef: v.string(),
 });
 
 /** A stable code-tag explaining why a `setRelation` was rejected. */
@@ -53,21 +54,22 @@ export const removeResult = v.object({
 
 /** A page of `MemberEntry` rows, as returned by a paginated `listMembers`. */
 export const memberEntryPage = v.object({
-  page: v.array(memberEntry),
-  isDone: v.boolean(),
   continueCursor: v.string(),
+  isDone: v.boolean(),
+  page: v.array(memberEntry),
 });
 
 /** A page of `ResourceEntry` rows, as returned by a paginated `members`. */
 export const resourceEntryPage = v.object({
-  page: v.array(resourceEntry),
-  isDone: v.boolean(),
   continueCursor: v.string(),
+  isDone: v.boolean(),
+  page: v.array(resourceEntry),
 });
 
 /** A page of full membership docs, as returned by the paginated `documents`. */
+// eslint-disable-next-line unicorn/prevent-abbreviations -- matches the published `MembershipDoc` type name; renaming waits for the next major
 export const membershipDocPage = v.object({
-  page: v.array(membershipDoc),
-  isDone: v.boolean(),
   continueCursor: v.string(),
+  isDone: v.boolean(),
+  page: v.array(membershipDoc),
 });

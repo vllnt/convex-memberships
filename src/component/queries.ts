@@ -1,21 +1,36 @@
-import { paginationOptsValidator } from "convex/server";
 import type { PaginationOptions } from "convex/server";
+import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { query } from "./_generated/server";
+
+import { query, type QueryCtx } from "./_generated/server";
 import {
-  memberEntry,
   memberEntryPage,
+  // eslint-disable-next-line unicorn/prevent-abbreviations -- matches the published `MembershipDoc` type name; renaming waits for the next major
   membershipDocPage,
-  resourceEntry,
   resourceEntryPage,
 } from "./validators.js";
 
 const MAX_PAGE_SIZE = 1000;
 
+function requireMaximumRowsRead(maximumRowsRead: number | undefined): void {
+  if (
+    maximumRowsRead !== undefined &&
+    (!Number.isFinite(maximumRowsRead) ||
+      !Number.isInteger(maximumRowsRead) ||
+      maximumRowsRead < 1)
+  ) {
+    throw new ConvexError({
+      code: "INVALID_PAGE_SIZE",
+      message:
+        "paginationOpts.maximumRowsRead must be a positive finite integer",
+    });
+  }
+}
+
 function boundedPaginationOptions(
   paginationOpts: PaginationOptions,
 ): PaginationOptions {
-  const { numItems, maximumRowsRead } = paginationOpts;
+  const { maximumRowsRead, numItems } = paginationOpts;
   if (
     !Number.isFinite(numItems) ||
     !Number.isInteger(numItems) ||
@@ -27,17 +42,7 @@ function boundedPaginationOptions(
       message: `paginationOpts.numItems must be an integer between 1 and ${MAX_PAGE_SIZE}`,
     });
   }
-  if (
-    maximumRowsRead !== undefined &&
-    (!Number.isFinite(maximumRowsRead) ||
-      !Number.isInteger(maximumRowsRead) ||
-      maximumRowsRead < 1)
-  ) {
-    throw new ConvexError({
-      code: "INVALID_PAGE_SIZE",
-      message: "paginationOpts.maximumRowsRead must be a positive finite integer",
-    });
-  }
+  requireMaximumRowsRead(maximumRowsRead);
   return {
     ...paginationOpts,
     maximumRowsRead: Math.min(maximumRowsRead ?? MAX_PAGE_SIZE, MAX_PAGE_SIZE),
@@ -46,11 +51,10 @@ function boundedPaginationOptions(
 
 export const listMembers = query({
   args: {
-    resourceRef: v.string(),
-    relation: v.optional(v.string()),
     paginationOpts: paginationOptsValidator,
+    relation: v.optional(v.string()),
+    resourceRef: v.string(),
   },
-  returns: memberEntryPage,
   handler: async (ctx, args) => {
     const paginationOpts = boundedPaginationOptions(args.paginationOpts);
     const relation = args.relation;
@@ -69,20 +73,20 @@ export const listMembers = query({
             )
             .paginate(paginationOpts);
     return {
+      continueCursor: result.continueCursor,
+      isDone: result.isDone,
       page: result.page.map((row) => ({
-        memberRef: row.memberRef,
         memberKind: row.memberKind,
+        memberRef: row.memberRef,
         relation: row.relation,
       })),
-      isDone: result.isDone,
-      continueCursor: result.continueCursor,
     };
   },
+  returns: memberEntryPage,
 });
 
 export const members = query({
   args: { memberRef: v.string(), paginationOpts: paginationOptsValidator },
-  returns: resourceEntryPage,
   handler: async (ctx, args) => {
     const paginationOpts = boundedPaginationOptions(args.paginationOpts);
     const result = await ctx.db
@@ -90,15 +94,36 @@ export const members = query({
       .withIndex("by_tuple", (q) => q.eq("memberRef", args.memberRef))
       .paginate(paginationOpts);
     return {
-      page: result.page.map((row) => ({
-        resourceRef: row.resourceRef,
-        relation: row.relation,
-      })),
-      isDone: result.isDone,
       continueCursor: result.continueCursor,
+      isDone: result.isDone,
+      page: result.page.map((row) => ({
+        relation: row.relation,
+        resourceRef: row.resourceRef,
+      })),
     };
   },
+  returns: resourceEntryPage,
 });
+
+/** Memberships of `resourceRef`, else of `memberRef`, else every membership. */
+function documentsQuery(
+  ctx: QueryCtx,
+  filter: { memberRef?: string; resourceRef?: string },
+) {
+  const { memberRef, resourceRef } = filter;
+  const memberships = ctx.db.query("memberships");
+  if (resourceRef !== undefined) {
+    return memberships.withIndex("by_resource_relation", (q) =>
+      q.eq("resourceRef", resourceRef),
+    );
+  }
+  if (memberRef !== undefined) {
+    return memberships.withIndex("by_tuple", (q) =>
+      q.eq("memberRef", memberRef),
+    );
+  }
+  return memberships;
+}
 
 /**
  * Whether `memberRef` relates to `resourceRef` under the given `relation`, or
@@ -108,18 +133,17 @@ export const members = query({
  * **Security warning — unscoped path.** When `relation` is omitted this
  * function returns `true` for **any** relation stored between the pair
  * (e.g. `"invited"`, `"suspended"`, `"banned"`). Do **not** use the
- * unscoped path as an authorization gate without first enumerating every
- * relation your policy considers sufficient for the guarded action. Use the
- * scoped path (`relation` provided) for authz checks, or enumerate
- * acceptable relations explicitly before calling.
+ * unscoped path as an authorization gate without first listing every
+ * relation your policy accepts for the guarded action. Use the
+ * scoped path (`relation` provided) for authz checks, or list the
+ * accepted relations explicitly before calling.
  */
 export const isMember = query({
   args: {
     memberRef: v.string(),
-    resourceRef: v.string(),
     relation: v.optional(v.string()),
+    resourceRef: v.string(),
   },
-  returns: v.boolean(),
   handler: async (ctx, args) => {
     const relation = args.relation;
     if (relation !== undefined) {
@@ -142,42 +166,30 @@ export const isMember = query({
       .first();
     return row !== null;
   },
+  returns: v.boolean(),
 });
 
 export const documents = query({
   args: {
-    resourceRef: v.optional(v.string()),
     memberRef: v.optional(v.string()),
     paginationOpts: paginationOptsValidator,
+    resourceRef: v.optional(v.string()),
   },
-  returns: membershipDocPage,
   handler: async (ctx, args) => {
     const paginationOpts = boundedPaginationOptions(args.paginationOpts);
-    const resourceRef = args.resourceRef;
-    const memberRef = args.memberRef;
-    const result =
-      resourceRef !== undefined
-        ? await ctx.db
-            .query("memberships")
-            .withIndex("by_resource_relation", (q) => q.eq("resourceRef", resourceRef))
-            .paginate(paginationOpts)
-        : memberRef !== undefined
-          ? await ctx.db
-              .query("memberships")
-              .withIndex("by_tuple", (q) => q.eq("memberRef", memberRef))
-              .paginate(paginationOpts)
-          : await ctx.db.query("memberships").paginate(paginationOpts);
+    const result = await documentsQuery(ctx, args).paginate(paginationOpts);
     return {
-      page: result.page.map((row) => ({
-        memberRef: row.memberRef,
-        memberKind: row.memberKind,
-        resourceRef: row.resourceRef,
-        relation: row.relation,
-        status: row.status,
-        createdAt: row.createdAt,
-      })),
-      isDone: result.isDone,
       continueCursor: result.continueCursor,
+      isDone: result.isDone,
+      page: result.page.map((row) => ({
+        createdAt: row.createdAt,
+        memberKind: row.memberKind,
+        memberRef: row.memberRef,
+        relation: row.relation,
+        resourceRef: row.resourceRef,
+        ...(row.status === undefined ? {} : { status: row.status }),
+      })),
     };
   },
+  returns: membershipDocPage,
 });

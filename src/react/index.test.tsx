@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { createElement } from "react";
+
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -8,16 +9,19 @@ vi.mock("convex/react", () => ({
 }));
 
 import { useQuery } from "convex/react";
+
 import {
-  useIsMember,
-  useListMembers,
-  useMembers,
   type IsMemberRef,
   type ListMembersRef,
   type MembersRef,
+  useIsMember,
+  useListMembers,
+  useMembers,
 } from "./index";
 
 const mockUseQuery = vi.mocked(useQuery);
+// eslint-disable-next-line unicorn/no-null -- Convex `paginationOpts` takes `cursor: null` for the first page
+const firstPage = { cursor: null, numItems: 100 };
 
 /**
  * Render `hook` once inside a component and capture what it returned. These
@@ -27,9 +31,8 @@ const mockUseQuery = vi.mocked(useQuery);
  */
 function renderHook<T>(hook: () => T): { result: { current: T } } {
   const result: { current?: T } = {};
-  function Probe(): null {
+  function Probe(): undefined {
     result.current = hook();
-    return null;
   }
   renderToString(createElement(Probe));
   return { result: result as { current: T } };
@@ -42,14 +45,18 @@ const listMembersRef = "listMembers" as unknown as ListMembersRef;
 describe("useIsMember", () => {
   it("forwards the ref and args verbatim and returns the loaded value", () => {
     mockUseQuery.mockReturnValue(true);
-    const args = { memberRef: "user:1", resourceRef: "org:1", relation: "admin" };
+    const args = {
+      memberRef: "user:1",
+      relation: "admin",
+      resourceRef: "org:1",
+    };
     const { result } = renderHook(() => useIsMember(isMemberRef, args));
     expect(mockUseQuery).toHaveBeenCalledWith(isMemberRef, args);
     expect(result.current).toBe(true);
   });
 
   it("returns undefined while the query is loading", () => {
-    mockUseQuery.mockReturnValue(undefined);
+    mockUseQuery.mockReset();
     const args = { memberRef: "user:2", resourceRef: "org:2" };
     const { result } = renderHook(() => useIsMember(isMemberRef, args));
     expect(mockUseQuery).toHaveBeenCalledWith(isMemberRef, args);
@@ -59,22 +66,26 @@ describe("useIsMember", () => {
 
 describe("useMembers", () => {
   it("requests the first page for the member and returns the loaded page", () => {
-    const page = { page: [], isDone: true, continueCursor: "" };
+    const page = { continueCursor: "", isDone: true, page: [] };
     mockUseQuery.mockReturnValue(page);
-    const { result } = renderHook(() => useMembers(membersRef, { memberRef: "user:1" }));
+    const { result } = renderHook(() =>
+      useMembers(membersRef, { memberRef: "user:1" }),
+    );
     expect(mockUseQuery).toHaveBeenCalledWith(membersRef, {
       memberRef: "user:1",
-      paginationOpts: { numItems: 100, cursor: null },
+      paginationOpts: firstPage,
     });
     expect(result.current).toBe(page);
   });
 
   it("returns undefined while the query is loading", () => {
-    mockUseQuery.mockReturnValue(undefined);
-    const { result } = renderHook(() => useMembers(membersRef, { memberRef: "user:2" }));
+    mockUseQuery.mockReset();
+    const { result } = renderHook(() =>
+      useMembers(membersRef, { memberRef: "user:2" }),
+    );
     expect(mockUseQuery).toHaveBeenCalledWith(membersRef, {
       memberRef: "user:2",
-      paginationOpts: { numItems: 100, cursor: null },
+      paginationOpts: firstPage,
     });
     expect(result.current).toBeUndefined();
   });
@@ -82,28 +93,31 @@ describe("useMembers", () => {
 
 describe("useListMembers", () => {
   it("forwards the relation filter when provided and returns the loaded page", () => {
-    const page = { page: [], isDone: true, continueCursor: "" };
+    const page = { continueCursor: "", isDone: true, page: [] };
     mockUseQuery.mockReturnValue(page);
     const { result } = renderHook(() =>
-      useListMembers(listMembersRef, { resourceRef: "org:1", relation: "admin" }),
+      useListMembers(listMembersRef, {
+        relation: "admin",
+        resourceRef: "org:1",
+      }),
     );
     expect(mockUseQuery).toHaveBeenCalledWith(listMembersRef, {
-      resourceRef: "org:1",
+      paginationOpts: firstPage,
       relation: "admin",
-      paginationOpts: { numItems: 100, cursor: null },
+      resourceRef: "org:1",
     });
     expect(result.current).toBe(page);
   });
 
   it("omits the relation (undefined) when not provided and returns undefined while loading", () => {
-    mockUseQuery.mockReturnValue(undefined);
+    mockUseQuery.mockReset();
     const { result } = renderHook(() =>
       useListMembers(listMembersRef, { resourceRef: "org:2" }),
     );
     expect(mockUseQuery).toHaveBeenCalledWith(listMembersRef, {
-      resourceRef: "org:2",
+      paginationOpts: firstPage,
       relation: undefined,
-      paginationOpts: { numItems: 100, cursor: null },
+      resourceRef: "org:2",
     });
     expect(result.current).toBeUndefined();
   });
@@ -112,7 +126,11 @@ describe("useListMembers", () => {
 describe("useIsMember — deny render path", () => {
   it("loaded FALSE: renders the deny path (false returned, not undefined)", () => {
     mockUseQuery.mockReturnValue(false);
-    const args = { memberRef: "user:1", resourceRef: "org:1", relation: "admin" };
+    const args = {
+      memberRef: "user:1",
+      relation: "admin",
+      resourceRef: "org:1",
+    };
     const { result } = renderHook(() => useIsMember(isMemberRef, args));
     expect(mockUseQuery).toHaveBeenCalledWith(isMemberRef, args);
     expect(result.current).toBe(false);
@@ -122,12 +140,14 @@ describe("useIsMember — deny render path", () => {
 describe("useMembers — page shape fields", () => {
   it("returns a page with page, isDone, and continueCursor fields", () => {
     const page = {
-      page: [{ resourceRef: "org:1", relation: "member" }],
-      isDone: true,
       continueCursor: "cursor_abc",
+      isDone: true,
+      page: [{ relation: "member", resourceRef: "org:1" }],
     };
     mockUseQuery.mockReturnValue(page);
-    const { result } = renderHook(() => useMembers(membersRef, { memberRef: "user:1" }));
+    const { result } = renderHook(() =>
+      useMembers(membersRef, { memberRef: "user:1" }),
+    );
     expect(result.current).not.toBeUndefined();
     expect(Array.isArray(result.current?.page)).toBe(true);
     expect(typeof result.current?.isDone).toBe("boolean");
@@ -139,13 +159,16 @@ describe("useMembers — page shape fields", () => {
 describe("useListMembers — page shape fields", () => {
   it("returns a page with page, isDone, and continueCursor fields", () => {
     const page = {
-      page: [{ memberRef: "user:1", memberKind: "user", relation: "admin" }],
-      isDone: false,
       continueCursor: "cursor_xyz",
+      isDone: false,
+      page: [{ memberKind: "user", memberRef: "user:1", relation: "admin" }],
     };
     mockUseQuery.mockReturnValue(page);
     const { result } = renderHook(() =>
-      useListMembers(listMembersRef, { resourceRef: "org:1", relation: "admin" }),
+      useListMembers(listMembersRef, {
+        relation: "admin",
+        resourceRef: "org:1",
+      }),
     );
     expect(result.current).not.toBeUndefined();
     expect(Array.isArray(result.current?.page)).toBe(true);

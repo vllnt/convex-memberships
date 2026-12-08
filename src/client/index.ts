@@ -4,9 +4,13 @@ import type {
   FunctionReturnType,
   PaginationOptions,
 } from "convex/server";
+
+import { DEFAULT_MEMBER_KIND, DEFAULT_RELATION } from "../shared.js";
+
 import type {
   MemberEntry,
   MemberKind,
+  // eslint-disable-next-line unicorn/prevent-abbreviations -- the published `MembershipDoc` type; renaming waits for the next major
   MembershipDoc,
   MembershipsOptions,
   Page,
@@ -14,22 +18,22 @@ import type {
   ResourceEntry,
   SetRelationResult,
 } from "./types.js";
-import { DEFAULT_MEMBER_KIND, DEFAULT_RELATION } from "../shared.js";
 
 /**
  * The memberships component's function references, as exposed on the host via
  * `components.memberships`.
  */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- published interface; a type alias would drop declaration merging for consumers
 export interface MembershipsComponent {
   mutations: {
     add: FunctionReference<
       "mutation",
       "internal",
       {
-        memberRef: string;
         memberKind: MemberKind;
-        resourceRef: string;
+        memberRef: string;
         relation: string;
+        resourceRef: string;
         status?: string;
       },
       string
@@ -37,29 +41,45 @@ export interface MembershipsComponent {
     remove: FunctionReference<
       "mutation",
       "internal",
-      { memberRef: string; resourceRef: string; relation: string },
+      { memberRef: string; relation: string; resourceRef: string },
       RemoveResult
     >;
     setRelation: FunctionReference<
       "mutation",
       "internal",
       {
+        fromRelation: string;
         memberRef: string;
         resourceRef: string;
-        fromRelation: string;
         toRelation: string;
       },
       SetRelationResult
     >;
   };
   queries: {
+    documents: FunctionReference<
+      "query",
+      "internal",
+      {
+        memberRef?: string;
+        paginationOpts: PaginationOptions;
+        resourceRef?: string;
+      },
+      Page<MembershipDoc>
+    >;
+    isMember: FunctionReference<
+      "query",
+      "internal",
+      { memberRef: string; relation?: string; resourceRef: string },
+      boolean
+    >;
     listMembers: FunctionReference<
       "query",
       "internal",
       {
-        resourceRef: string;
-        relation?: string;
         paginationOpts: PaginationOptions;
+        relation?: string;
+        resourceRef: string;
       },
       Page<MemberEntry>
     >;
@@ -69,38 +89,22 @@ export interface MembershipsComponent {
       { memberRef: string; paginationOpts: PaginationOptions },
       Page<ResourceEntry>
     >;
-    isMember: FunctionReference<
-      "query",
-      "internal",
-      { memberRef: string; resourceRef: string; relation?: string },
-      boolean
-    >;
-    documents: FunctionReference<
-      "query",
-      "internal",
-      {
-        resourceRef?: string;
-        memberRef?: string;
-        paginationOpts: PaginationOptions;
-      },
-      Page<MembershipDoc>
-    >;
   };
 }
 
-interface RunQueryCtx {
-  runQuery<Q extends FunctionReference<"query", "internal">>(
-    reference: Q,
-    args: FunctionArgs<Q>,
-  ): Promise<FunctionReturnType<Q>>;
-}
+type RunQueryCtx = {
+  runQuery<TQuery extends FunctionReference<"query", "internal">>(
+    reference: TQuery,
+    args: FunctionArgs<TQuery>,
+  ): Promise<FunctionReturnType<TQuery>>;
+};
 
-interface RunMutationCtx {
-  runMutation<M extends FunctionReference<"mutation", "internal">>(
-    reference: M,
-    args: FunctionArgs<M>,
-  ): Promise<FunctionReturnType<M>>;
-}
+type RunMutationCtx = {
+  runMutation<TMutation extends FunctionReference<"mutation", "internal">>(
+    reference: TMutation,
+    args: FunctionArgs<TMutation>,
+  ): Promise<FunctionReturnType<TMutation>>;
+};
 
 /**
  * Consumer-facing client for the flat ReBAC relationship graph. The host owns
@@ -136,6 +140,7 @@ export class Memberships {
    * `memberKind` and `status` to the incoming values (omitting `status` clears
    * a stored one).
    */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   add(
     ctx: RunMutationCtx,
     memberRef: string,
@@ -145,11 +150,11 @@ export class Memberships {
     status?: string,
   ): Promise<string> {
     return ctx.runMutation(this.component.mutations.add, {
-      memberRef,
       memberKind: this.kindOf(memberKind),
-      resourceRef,
+      memberRef,
       relation: this.relationOf(relation),
-      status,
+      resourceRef,
+      ...(status === undefined ? {} : { status }),
     });
   }
 
@@ -157,6 +162,7 @@ export class Memberships {
    * Remove the edge `(memberRef, resourceRef, relation)`. Idempotent — returns
    * `{ removed: false }` when the edge was absent, `{ removed: true }` otherwise.
    */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   remove(
     ctx: RunMutationCtx,
     memberRef: string,
@@ -165,12 +171,13 @@ export class Memberships {
   ): Promise<RemoveResult> {
     return ctx.runMutation(this.component.mutations.remove, {
       memberRef,
-      resourceRef,
       relation: this.relationOf(relation),
+      resourceRef,
     });
   }
 
   /** Change a member's relation on a resource from `fromRelation` to `toRelation`. */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   setRelation(
     ctx: RunMutationCtx,
     memberRef: string,
@@ -179,9 +186,9 @@ export class Memberships {
     toRelation: string,
   ): Promise<SetRelationResult> {
     return ctx.runMutation(this.component.mutations.setRelation, {
+      fromRelation,
       memberRef,
       resourceRef,
-      fromRelation,
       toRelation,
     });
   }
@@ -191,6 +198,7 @@ export class Memberships {
    * `relation`. Pass `paginationOpts` (`{ numItems, cursor }`); feed the
    * returned `continueCursor` back to load the next page.
    */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   listMembers(
     ctx: RunQueryCtx,
     resourceRef: string,
@@ -198,9 +206,9 @@ export class Memberships {
     relation?: string,
   ): Promise<Page<MemberEntry>> {
     return ctx.runQuery(this.component.queries.listMembers, {
-      resourceRef,
-      relation,
       paginationOpts,
+      ...(relation === undefined ? {} : { relation }),
+      resourceRef,
     });
   }
 
@@ -224,11 +232,12 @@ export class Memberships {
    * **Security warning — unscoped path.** When `relation` is omitted this
    * method returns `true` for **any** relation stored between the pair
    * (e.g. `"invited"`, `"suspended"`, `"banned"`). Do **not** use the
-   * unscoped path as an authorization gate without first enumerating every
-   * relation your policy considers sufficient for the guarded action. Use the
-   * scoped path (`relation` provided) for authz checks, or enumerate
-   * acceptable relations explicitly before calling.
+   * unscoped path as an authorization gate without first listing every
+   * relation your policy accepts for the guarded action. Use the
+   * scoped path (`relation` provided) for authz checks, or list the
+   * accepted relations explicitly before calling.
    */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   isMember(
     ctx: RunQueryCtx,
     memberRef: string,
@@ -237,8 +246,8 @@ export class Memberships {
   ): Promise<boolean> {
     return ctx.runQuery(this.component.queries.isMember, {
       memberRef,
+      ...(relation === undefined ? {} : { relation }),
       resourceRef,
-      relation,
     });
   }
 
@@ -250,12 +259,16 @@ export class Memberships {
   documents(
     ctx: RunQueryCtx,
     paginationOpts: PaginationOptions,
-    filter: { resourceRef?: string; memberRef?: string } = {},
+    filter: { memberRef?: string; resourceRef?: string } = {},
   ): Promise<Page<MembershipDoc>> {
     return ctx.runQuery(this.component.queries.documents, {
-      resourceRef: filter.resourceRef,
-      memberRef: filter.memberRef,
+      ...(filter.memberRef === undefined
+        ? {}
+        : { memberRef: filter.memberRef }),
       paginationOpts,
+      ...(filter.resourceRef === undefined
+        ? {}
+        : { resourceRef: filter.resourceRef }),
     });
   }
 }
