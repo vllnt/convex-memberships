@@ -11,12 +11,12 @@ import { v } from "convex/values";
  */
 export default defineSchema({
   memberships: defineTable({
-    memberRef: v.string(),
-    memberKind: v.string(),
-    resourceRef: v.string(),
-    relation: v.string(),
-    status: v.optional(v.string()),
     createdAt: v.number(),
+    memberKind: v.string(),
+    memberRef: v.string(),
+    relation: v.string(),
+    resourceRef: v.string(),
+    status: v.optional(v.string()),
   })
     .index("by_resource_relation", ["resourceRef", "relation"])
     .index("by_tuple", ["memberRef", "resourceRef", "relation"]),

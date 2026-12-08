@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import console from "node:console";
 import {
   mkdirSync,
   mkdtempSync,
@@ -27,78 +28,97 @@ import {
 // (README examples type-check against the package and the Testing example runs).
 
 /** Files every install must contain, besides the targets of `exports`. */
-const REQUIRED = [
+const REQUIRED = new Set([
   "package.json",
   "README.md",
   "LICENSE",
   "CHANGELOG.md",
   "llms.txt",
   "docs/API.md",
-];
+]);
 /** Top-level paths allowed in the tarball besides dist/ and src/. */
+/** @param {string} path */
 const isAllowedRoot = (path) =>
-  REQUIRED.includes(path) || /^docs\/[^/]+\.md$/.test(path);
+  REQUIRED.has(path) || /^docs\/[^/]+\.md$/.test(path);
 
 /** @param {unknown} value @param {Set<string>} found */
 function collectExportTargets(value, found) {
   if (typeof value === "string") {
     found.add(posix.normalize(value));
   } else if (typeof value === "object" && value !== null) {
-    for (const nested of Object.values(value))
+    Object.values(value).forEach((nested) => {
       collectExportTargets(nested, found);
+    });
   }
   return found;
 }
 
-/** @param {Set<string>} packed */
-function checkContents(packed) {
+/** @param {Set<string>} packed @returns {string[]} required files the tarball lacks */
+function checkRequired(packed) {
+  /** @type {{ exports: unknown }} */
   const metadata = JSON.parse(readFileSync("package.json", "utf8"));
   const exportTargets = [
     ...collectExportTargets(metadata.exports, new Set()),
   ].filter((target) => target !== "package.json");
+  return [...REQUIRED, ...exportTargets]
+    .filter((path) => !packed.has(path))
+    .map(
+      (path) =>
+        `missing from tarball: ${path} (list it in "files" in package.json${path.startsWith("dist/") ? ", and run pnpm build first" : ""})`,
+    );
+}
+
+/** @param {string} path @returns {string[]} why this packed path must not ship */
+function checkPackedPath(path) {
   /** @type {string[]} */
   const failures = [];
-
-  for (const path of [...REQUIRED, ...exportTargets]) {
-    if (!packed.has(path)) {
-      failures.push(
-        `missing from tarball: ${path} (list it in "files" in package.json${path.startsWith("dist/") ? ", and run pnpm build first" : ""})`,
-      );
-    }
+  const inSource = path.startsWith("dist/") || path.startsWith("src/");
+  if (!inSource && !isAllowedRoot(path)) {
+    failures.push(
+      `unexpected in tarball: ${path} (contributor-only; drop it from "files")`,
+    );
   }
-
-  for (const path of packed) {
-    const inSource = path.startsWith("dist/") || path.startsWith("src/");
-    if (!inSource && !isAllowedRoot(path)) {
-      failures.push(
-        `unexpected in tarball: ${path} (contributor-only; drop it from "files")`,
-      );
-    }
-    if (/(^|\/)(AGENTS|CLAUDE)\.md$/i.test(path)) {
-      failures.push(`contributor instructions in tarball: ${path}`);
-    }
-    if (
-      /(^|\/)__tests__\//.test(path) ||
-      /\.(test|spec)\./.test(posix.basename(path))
-    ) {
-      failures.push(`test or spec file in tarball: ${path}`);
-    }
+  if (/(^|\/)(AGENTS|CLAUDE)\.md$/i.test(path)) {
+    failures.push(`contributor instructions in tarball: ${path}`);
   }
-
-  // Every relative link in the packed llms.txt must land on a packed file, so
-  // the index never points an agent at a file that is not installed.
-  if (packed.has("llms.txt")) {
-    const index = readFileSync("llms.txt", "utf8");
-    for (const [, target] of index.matchAll(/\]\(([^)]+)\)/g)) {
-      if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
-      const path = posix.normalize(posix.join(".", target.split("#")[0]));
-      if (!packed.has(path))
-        failures.push(
-          `llms.txt links to ${target}, which is not in the tarball`,
-        );
-    }
+  if (
+    /(^|\/)__tests__\//.test(path) ||
+    /\.(test|spec)\./.test(posix.basename(path))
+  ) {
+    failures.push(`test or spec file in tarball: ${path}`);
   }
   return failures;
+}
+
+/**
+ * Every relative link in the packed llms.txt must land on a packed file, so
+ * the index never points an agent at a file that is not installed.
+ * @param {Set<string>} packed @returns {string[]}
+ */
+function checkLlmsLinks(packed) {
+  if (!packed.has("llms.txt")) return [];
+  const index = readFileSync("llms.txt", "utf8");
+  return [...index.matchAll(/\]\(([^)]+)\)/g)]
+    .map(([, target = ""]) => target)
+    .filter((target) => !/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target))
+    .filter(
+      (target) =>
+        !packed.has(
+          posix.normalize(posix.join(".", target.split("#")[0] ?? "")),
+        ),
+    )
+    .map(
+      (target) => `llms.txt links to ${target}, which is not in the tarball`,
+    );
+}
+
+/** @param {Set<string>} packed @returns {string[]} */
+function checkContents(packed) {
+  return [
+    ...checkRequired(packed),
+    ...[...packed].flatMap((path) => checkPackedPath(path)),
+    ...checkLlmsLinks(packed),
+  ];
 }
 
 // The README's `register(t)` example, against a host schema with its own tables.
@@ -113,6 +133,7 @@ register(convexTest(schema, {}), "custom");
 `;
 
 const root = process.cwd();
+/** @param {string} name */
 const bin = (name) => join(root, "node_modules", ".bin", name);
 /** Consumer-side packages, linked from this repo's install (no network). */
 const CONSUMER_DEPENDENCIES = [
@@ -136,14 +157,14 @@ function installConsumer(temporary, tarball) {
   mkdirSync(dirname(installed), { recursive: true });
   execFileSync("tar", ["-xzf", tarball, "-C", temporary]);
   renameSync(join(temporary, "package"), installed);
-  for (const dependency of CONSUMER_DEPENDENCIES) {
+  CONSUMER_DEPENDENCIES.forEach((dependency) => {
     mkdirSync(dirname(join(modules, dependency)), { recursive: true });
     symlinkSync(
       realpathSync(join(root, "node_modules", dependency)),
       join(modules, dependency),
       "dir",
     );
-  }
+  });
   writeFileSync(
     join(temporary, "package.json"),
     JSON.stringify({ private: true, type: "module" }),
@@ -158,10 +179,10 @@ function installConsumer(temporary, tarball) {
 function checkConsumerTypes(temporary) {
   writeFileSync(join(temporary, "consumer.ts"), CONSUMER);
   const tsc = bin("tsc");
-  for (const [module, resolution] of [
+  [
     ["ESNext", "Bundler"],
     ["NodeNext", "NodeNext"],
-  ]) {
+  ].forEach(([module = "", resolution = ""]) => {
     execFileSync(
       tsc,
       [
@@ -178,7 +199,7 @@ function checkConsumerTypes(temporary) {
       ],
       { cwd: temporary, stdio: "inherit" },
     );
-  }
+  });
 }
 
 /**
@@ -189,7 +210,7 @@ function checkConsumerTypes(temporary) {
  */
 function checkRuntimeImports(temporary, installed) {
   /** @type {{ name: string, exports: Record<string, unknown> }} */
-  const { name, exports } = JSON.parse(
+  const { exports, name } = JSON.parse(
     readFileSync(join(installed, "package.json"), "utf8"),
   );
   const specifiers = Object.entries(exports)
@@ -199,14 +220,18 @@ function checkRuntimeImports(temporary, installed) {
         : typeof target === "object" && target !== null && "default" in target,
     )
     .map(([key]) => `${name}${key.slice(1)}`);
-  for (const specifier of specifiers) {
+  specifiers.forEach((specifier) => {
     execFileSync(
       process.execPath,
-      ["--input-type=module", "-e", `await import(${JSON.stringify(specifier)});`],
+      [
+        "--input-type=module",
+        "-e",
+        `await import(${JSON.stringify(specifier)});`,
+      ],
       { cwd: temporary, stdio: "inherit" },
     );
-  }
-  console.log(`      imported ${specifiers.join(", ")}`);
+  });
+  console.info(`      imported ${specifiers.join(", ")}`);
 }
 
 /**
@@ -214,7 +239,7 @@ function checkRuntimeImports(temporary, installed) {
  * a stub Convex host and the README Testing example run under Vitest.
  * @param {string} temporary @param {string} installed
  */
-function checkDocs(temporary, installed) {
+function checkInstalledDocumentation(temporary, installed) {
   const examples = checkDocumentation(installed, temporary);
   const hostFiles = writeHost(
     temporary,
@@ -248,7 +273,7 @@ function checkDocs(temporary, installed) {
 function step(label, check) {
   try {
     check();
-    console.log(`OK    ${label}`);
+    console.info(`OK    ${label}`);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error(`FAIL ${label}: ${reason}`);
@@ -259,6 +284,7 @@ function step(label, check) {
 const temporary = mkdtempSync(join(tmpdir(), "memberships-package-"));
 try {
   // `filename` is the absolute path of the packed .tgz.
+  /** @type {{ filename: string, files: { path: string }[] }} */
   const pack = JSON.parse(
     execFileSync("pnpm", ["pack", "--json", "--pack-destination", temporary], {
       encoding: "utf8",
@@ -268,21 +294,32 @@ try {
   const packed = new Set(pack.files.map((file) => file.path));
   const failures = checkContents(packed);
   if (failures.length > 0) {
-    for (const failure of failures) console.error(`FAIL ${failure}`);
+    failures.forEach((failure) => {
+      console.error(`FAIL ${failure}`);
+    });
     process.exitCode = 1;
   } else {
-    console.log(
+    console.info(
       `OK    tarball contents: ${packed.size} files, docs present, no contributor files`,
     );
     const installed = installConsumer(temporary, pack.filename);
-    step("every exports entry with a JS target imports at runtime in Node", () =>
-      checkRuntimeImports(temporary, installed),
+    step(
+      "every exports entry with a JS target imports at runtime in Node",
+      () => {
+        checkRuntimeImports(temporary, installed);
+      },
     );
-    step("the packed @vllnt/convex-memberships/test compiles in a consumer project", () =>
-      checkConsumerTypes(temporary),
+    step(
+      "the packed @vllnt/convex-memberships/test compiles in a consumer project",
+      () => {
+        checkConsumerTypes(temporary);
+      },
     );
-    step("docs contract, README examples type-check and the Testing example runs", () =>
-      checkDocs(temporary, installed),
+    step(
+      "docs contract, README examples type-check and the Testing example runs",
+      () => {
+        checkInstalledDocumentation(temporary, installed);
+      },
     );
   }
 } finally {

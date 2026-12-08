@@ -1,3 +1,4 @@
+import console from "node:console";
 import { readFileSync } from "node:fs";
 import process from "node:process";
 
@@ -12,40 +13,51 @@ const lines = readFileSync(file, "utf8").split("\n");
 const jobs = new Map();
 let inJobs = false;
 let current = "";
-for (const line of lines) {
+lines.forEach((line) => {
   if (/^\S/.test(line)) {
     inJobs = line.startsWith("jobs:");
     current = "";
-    continue;
+    return;
   }
-  const job = inJobs && /^ {2}([\w-]+):\s*$/.exec(line);
-  if (job) {
+  const job = inJobs ? /^ {2}([\w-]+):\s*$/.exec(line) : undefined;
+  if (job?.[1] !== undefined) {
     current = job[1];
     jobs.set(current, []);
   } else if (current) {
     jobs.get(current)?.push(line);
   }
-}
+});
 
+/** @type {string[]} */
 const failures = [];
 let publishJobs = 0;
-for (const [name, body] of jobs) {
+jobs.forEach((body, name) => {
+  /** @param {RegExp} pattern @returns {number} the first matching line, or -1 */
   const at = (pattern) => body.findIndex((line) => pattern.test(line));
   const publish = at(/\bnpm publish\b/);
-  if (publish === -1) continue;
+  if (publish === -1) return;
   publishJobs++;
   const build = at(/^\s*- run: pnpm build\s*$/);
   const testPackage = at(/^\s*- run: pnpm test:package\s*$/);
-  if (build === -1 || testPackage === -1 || !(build < testPackage && testPackage < publish)) {
+  if (
+    build === -1 ||
+    testPackage === -1 ||
+    !(build < testPackage && testPackage < publish)
+  ) {
     failures.push(
       `${file}: job "${name}" publishes without "- run: pnpm test:package" between "- run: pnpm build" and "npm publish" (add it right after "pnpm build")`,
     );
   }
-}
+});
 if (publishJobs === 0) failures.push(`${file}: no job runs "npm publish"`);
 
 if (failures.length > 0) {
-  for (const failure of failures) console.error(`FAIL ${failure}`);
-  process.exit(1);
+  failures.forEach((failure) => {
+    console.error(`FAIL ${failure}`);
+  });
+  process.exitCode = 1;
+} else {
+  console.info(
+    `OK    publish workflow: ${publishJobs} publish job(s) run pnpm test:package before npm publish`,
+  );
 }
-console.log(`OK    publish workflow: ${publishJobs} publish job(s) run pnpm test:package before npm publish`);

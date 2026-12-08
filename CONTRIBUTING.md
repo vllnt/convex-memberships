@@ -35,7 +35,7 @@ at least one adversarial test (auth-denied, invalid input, boundary).
 ## Code Style
 
 - Prettier + ESLint (run `pnpm lint` before submitting)
-- `@vllnt/eslint-config/convex` enforces: namespace separation, snake_case filenames, no bare
+- `@vllnt/eslint-config/convex-node` enforces: namespace separation, snake_case filenames, no bare
   `v.any()`, require returns validators, no N+1 queries
 - No `any` — use `unknown` + type guards
 - Explicit return types on public APIs
